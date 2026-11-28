@@ -1,0 +1,6 @@
+{
+  "name": "Ganadería",
+  "description": "Aplicación profesional de gestión, seguimiento, genealogía, pesajes, observaciones y estadísticas de ganado bovino con funcionamiento sin conexión.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
