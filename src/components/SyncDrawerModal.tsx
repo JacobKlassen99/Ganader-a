@@ -158,6 +158,14 @@ export const SyncDrawerModal: React.FC<SyncDrawerModalProps> = ({
                   {status.lastSyncAt ? formatDateTimeDisplay(status.lastSyncAt) : 'Sin sincronización previa'}
                 </span>
               </div>
+              {!isOnline &&
+                !status.isSyncing &&
+                status.backendMessage &&
+                status.backendMessage !== 'Sin conexión a Internet.' && (
+                  <div className="text-[11px] font-medium text-[#8A5413] mt-1 break-words">
+                    {status.backendMessage}
+                  </div>
+                )}
             </div>
           </div>
 

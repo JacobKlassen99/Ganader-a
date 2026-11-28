@@ -32,6 +32,7 @@ class SyncEngineService {
   private runningPromise: Promise<void> | null = null;
   private retryTimer: number | null = null;
   private initializedListeners = false;
+  private reconnectAttempts = 0;
 
   private state: SyncStatusSnapshot = {
     connectionState: typeof navigator !== 'undefined' && navigator.onLine ? 'online' : 'offline',
@@ -93,6 +94,7 @@ class SyncEngineService {
 
     window.addEventListener('online', () => {
       this.state.browserOnline = true;
+      this.reconnectAttempts = 0;
       this.state.connectionState = this.computeConnectionState();
       this.emit();
       void this.syncNow({ manual: false });
@@ -108,6 +110,14 @@ class SyncEngineService {
 
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible' && navigator.onLine) {
+        this.reconnectAttempts = 0;
+        void this.syncNow({ manual: false });
+      }
+    });
+
+    window.addEventListener('focus', () => {
+      if (!this.state.backendReachable && navigator.onLine) {
+        this.reconnectAttempts = 0;
         void this.syncNow({ manual: false });
       }
     });
@@ -128,7 +138,7 @@ class SyncEngineService {
   private async runSyncCycle(manual: boolean): Promise<void> {
     await this.refreshCountsFromDb();
 
-    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    if (!manual && typeof navigator !== 'undefined' && !navigator.onLine) {
       this.state.browserOnline = false;
       this.state.backendReachable = false;
       this.state.backendMessage = 'Sin conexión a Internet.';
@@ -138,39 +148,64 @@ class SyncEngineService {
       return;
     }
 
-    this.state.browserOnline = true;
+    if (manual) {
+      this.reconnectAttempts = 0;
+    }
+
+    this.state.browserOnline = manual ? true : typeof navigator !== 'undefined' ? navigator.onLine : true;
     this.state.isSyncing = true;
     this.state.connectionState = 'syncing';
     this.emit();
 
     try {
-      // 1. Comprobar disponibilidad real del backend
-      const health = await checkHealth();
+      // 1. Comprobar disponibilidad real del backend (con 1 reintento breve ante arranque en frío de Netlify/GAS)
+      let health = await checkHealth({ bypassNavigatorOffline: manual });
+      if (
+        !health.ok &&
+        (health.error?.code === 'NETWORK' || health.error?.code === 'SERVER') &&
+        (manual || (typeof navigator !== 'undefined' && navigator.onLine))
+      ) {
+        await new Promise((resolve) => window.setTimeout(resolve, 1000));
+        health = await checkHealth({ bypassNavigatorOffline: manual });
+      }
+
       if (!health.ok) {
+        const actuallyOffline = typeof navigator !== 'undefined' && !navigator.onLine;
+        this.state.browserOnline = !actuallyOffline;
         this.state.backendReachable = false;
-        this.state.backendMessage =
-          health.error?.message || 'El servidor de Google Apps Script no está disponible.';
+        this.state.backendMessage = actuallyOffline
+          ? 'Sin conexión a Internet.'
+          : health.error?.message || 'El servidor de Google Apps Script no está disponible.';
+        this.reconnectAttempts += 1;
         this.state.isSyncing = false;
         this.state.connectionState = this.computeConnectionState();
         this.emit();
         return;
       }
 
+      this.state.browserOnline = true;
       this.state.backendReachable = true;
       this.state.backendMessage = null;
+      this.reconnectAttempts = 0;
 
       // 2. Sincronizar operaciones pendientes de forma secuencial respetando dependencias
       await this.drainQueueSequentially(manual);
 
       // 3. Descargar snapshot actualizado del servidor y reconstruir copia confirmada
       // (las operaciones pendientes o en conflicto que sigan en pendingOperations se preservan)
-      const snapshotRes = await fetchSnapshot();
+      const snapshotRes = await fetchSnapshot({ bypassNavigatorOffline: true });
       if (snapshotRes.ok) {
         await replaceConfirmedSnapshot(snapshotRes.data);
+        this.state.backendMessage = null;
       } else {
         this.state.backendMessage = snapshotRes.error.message;
-        if (snapshotRes.error.code === 'NETWORK' || snapshotRes.error.code === 'SERVER') {
+        if (
+          snapshotRes.error.code === 'NETWORK' ||
+          snapshotRes.error.code === 'SERVER' ||
+          snapshotRes.error.code === 'UNAUTHORIZED'
+        ) {
           this.state.backendReachable = false;
+          this.reconnectAttempts += 1;
         }
       }
     } finally {
@@ -213,7 +248,7 @@ class SyncEngineService {
     // (por ejemplo, madre cambiada automáticamente a Actual), mantenemos la baseVersion explícita
     // para no sobrescribir cambios de otro dispositivo silenciosamente.
     const payload = toOperationPayload(op);
-    const res = await applyOperation(payload);
+    const res = await applyOperation(payload, { bypassNavigatorOffline: true });
 
     if (res.ok) {
       await commitOperationChanges(op.id, res.data.changes);
@@ -255,14 +290,34 @@ class SyncEngineService {
 
     void listPendingOperations().then((ops) => {
       const retryable = ops.filter((o) => o.status === 'pending' && o.nextRetryAt);
-      if (retryable.length === 0) return;
-      const earliest = Math.min(...retryable.map((o) => o.nextRetryAt!));
-      const delay = Math.max(2000, earliest - Date.now());
+      let nextDelay: number | null = null;
+
+      if (retryable.length > 0) {
+        const earliest = Math.min(...retryable.map((o) => o.nextRetryAt!));
+        nextDelay = Math.max(2000, earliest - Date.now());
+      }
+
+      // Si el navegador tiene Internet pero el backend falló temporalmente (ej. arranque en frío),
+      // reintentar automáticamente con backoff controlado para no quedar atrapado en «Sin conexión».
+      if (
+        typeof navigator !== 'undefined' &&
+        navigator.onLine &&
+        !this.state.backendReachable &&
+        this.reconnectAttempts <= 6
+      ) {
+        const backoffSteps = [5000, 10000, 20000, 30000, 60000];
+        const idx = Math.min(Math.max(0, this.reconnectAttempts - 1), backoffSteps.length - 1);
+        const reconnectDelay = backoffSteps[idx];
+        nextDelay = nextDelay === null ? reconnectDelay : Math.min(nextDelay, reconnectDelay);
+      }
+
+      if (nextDelay === null) return;
+
       this.retryTimer = window.setTimeout(() => {
         if (navigator.onLine) {
           void this.syncNow({ manual: false });
         }
-      }, delay);
+      }, nextDelay);
     });
   }
 

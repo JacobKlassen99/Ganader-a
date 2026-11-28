@@ -11,10 +11,16 @@ const PORT = 3000;
 const ALLOWED_GAS_HOSTS = new Set(['script.google.com', 'script.googleusercontent.com']);
 const REQUEST_TIMEOUT_MS = 25000;
 
+function readEnvVar(name: string): string {
+  const raw = process.env[name];
+  if (typeof raw !== 'string') return '';
+  return raw.trim().replace(/^(['"])([\s\S]*)\1$/, '$2').trim();
+}
+
 function validateGasUrl(rawUrl: string | undefined): string | null {
   if (!rawUrl || typeof rawUrl !== 'string') return null;
   try {
-    const parsed = new URL(rawUrl.trim());
+    const parsed = new URL(rawUrl);
     if (parsed.protocol !== 'https:') return null;
     if (!ALLOWED_GAS_HOSTS.has(parsed.hostname)) return null;
     return parsed.toString();
@@ -63,11 +69,17 @@ function parseGasJson(text: string, httpStatus: number): Record<string, unknown>
     }
     return parsed;
   } catch {
+    const looksLikeHtml =
+      trimmed.startsWith('<!') ||
+      trimmed.toLowerCase().startsWith('<html') ||
+      trimmed.includes('accounts.google.com');
     return {
       ok: false,
       error: {
         code: 'SERVER',
-        message: `Google Apps Script devolvió contenido no JSON (HTTP ${httpStatus}).`,
+        message: looksLikeHtml
+          ? `Google Apps Script devolvió HTML en lugar de JSON (HTTP ${httpStatus}). Verifique la URL /exec y el acceso público de la implementación.`
+          : `Google Apps Script devolvió contenido no JSON (HTTP ${httpStatus}).`,
         details: null,
       },
     };
@@ -79,11 +91,12 @@ async function startServer() {
   app.use(express.json({ limit: '2mb' }));
 
   app.all('/api/backend', async (req, res) => {
-    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
     const method = req.method.toUpperCase();
 
-    const gasUrl = validateGasUrl(process.env.GAS_URL);
-    const apiKey = process.env.API_KEY;
+    const rawGasUrl = readEnvVar('GAS_URL');
+    const gasUrl = validateGasUrl(rawGasUrl);
+    const apiKey = readEnvVar('API_KEY');
 
     if (!gasUrl || !apiKey) {
       return res.status(503).json({

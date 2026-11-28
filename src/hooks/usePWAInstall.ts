@@ -13,12 +13,18 @@ let swNeedsRefreshState = false;
 const swListeners = new Set<(needsRefresh: boolean) => void>();
 
 let swRegistered = false;
-function ensureSwRegistered() {
+export function ensureSwRegistered() {
   if (swRegistered || typeof window === 'undefined') return;
   swRegistered = true;
   try {
     swUpdateFn = registerSW({
       immediate: true,
+      onRegisteredSW(_swUrl, registration) {
+        if (!registration) return;
+        window.addEventListener('online', () => {
+          void registration.update();
+        });
+      },
       onNeedRefresh() {
         // Nunca recargar automáticamente mientras el usuario trabaja o llena formularios
         swNeedsRefreshState = true;

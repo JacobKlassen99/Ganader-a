@@ -3,16 +3,42 @@
 // Las variables GAS_URL y API_KEY viven exclusivamente en el entorno de Netlify.
 
 const ALLOWED_GAS_HOSTS = new Set(['script.google.com', 'script.googleusercontent.com']);
-const REQUEST_TIMEOUT_MS = 25000;
+const GET_TIMEOUT_MS = 18000;
+const POST_TIMEOUT_MS = 24000;
 
 function jsonResponse(body, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
     headers: {
       'Content-Type': 'application/json; charset=utf-8',
-      'Cache-Control': 'no-store, no-cache, must-revalidate',
+      'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0',
+      Pragma: 'no-cache',
     },
   });
+}
+
+function readEnvVar(name) {
+  let raw;
+  try {
+    if (
+      typeof globalThis !== 'undefined' &&
+      globalThis.Netlify &&
+      globalThis.Netlify.env &&
+      typeof globalThis.Netlify.env.get === 'function'
+    ) {
+      raw = globalThis.Netlify.env.get(name);
+    }
+  } catch {
+    // Continuar con process.env
+  }
+
+  if (raw === undefined || raw === null || raw === '') {
+    raw = typeof process !== 'undefined' && process.env ? process.env[name] : undefined;
+  }
+
+  if (typeof raw !== 'string') return '';
+  // Limpiar espacios accidentales o comillas envolventes pegadas al configurar variables
+  return raw.trim().replace(/^(['"])([\s\S]*)\1$/, '$2').trim();
 }
 
 function validateGasUrl(rawUrl) {
@@ -20,7 +46,7 @@ function validateGasUrl(rawUrl) {
     return null;
   }
   try {
-    const parsed = new URL(rawUrl.trim());
+    const parsed = new URL(rawUrl);
     if (parsed.protocol !== 'https:') return null;
     if (!ALLOWED_GAS_HOSTS.has(parsed.hostname)) return null;
     return parsed.toString();
@@ -29,9 +55,9 @@ function validateGasUrl(rawUrl) {
   }
 }
 
-async function fetchWithTimeout(url, options) {
+async function fetchWithTimeout(url, options, timeoutMs) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     return await fetch(url, {
       ...options,
@@ -69,11 +95,17 @@ function parseGasJson(text, httpStatus) {
     }
     return parsed;
   } catch {
+    const looksLikeHtml =
+      trimmed.startsWith('<!') ||
+      trimmed.toLowerCase().startsWith('<html') ||
+      trimmed.includes('accounts.google.com');
     return {
       ok: false,
       error: {
         code: 'SERVER',
-        message: `Google Apps Script devolvió contenido no JSON (HTTP ${httpStatus}).`,
+        message: looksLikeHtml
+          ? `Google Apps Script devolvió HTML en lugar de JSON (HTTP ${httpStatus}). Verifique la URL /exec y el acceso público de la implementación.`
+          : `Google Apps Script devolvió contenido no JSON (HTTP ${httpStatus}).`,
         details: null,
       },
     };
@@ -81,22 +113,57 @@ function parseGasJson(text, httpStatus) {
 }
 
 export default async function handler(request) {
-  const method = request.method.toUpperCase();
+  const method = (request.method || 'GET').toUpperCase();
 
   if (method === 'OPTIONS') {
-    return new Response(null, { status: 204 });
+    return new Response(null, {
+      status: 204,
+      headers: {
+        'Cache-Control': 'no-store',
+      },
+    });
   }
 
-  const gasUrl = validateGasUrl(process.env.GAS_URL);
-  const apiKey = process.env.API_KEY;
+  const rawGasUrl = readEnvVar('GAS_URL');
+  const gasUrl = validateGasUrl(rawGasUrl);
+  const apiKey = readEnvVar('API_KEY');
 
-  if (!gasUrl || !apiKey) {
+  if (!rawGasUrl) {
     return jsonResponse(
       {
         ok: false,
         error: {
           code: 'SERVER',
-          message: 'Variables de entorno GAS_URL y API_KEY no configuradas en Netlify.',
+          message: 'Variable de entorno GAS_URL no configurada en Netlify.',
+          details: null,
+        },
+      },
+      503
+    );
+  }
+
+  if (!gasUrl) {
+    return jsonResponse(
+      {
+        ok: false,
+        error: {
+          code: 'SERVER',
+          message:
+            'Variable GAS_URL inválida en Netlify (debe ser una URL https:// de script.google.com).',
+          details: null,
+        },
+      },
+      503
+    );
+  }
+
+  if (!apiKey) {
+    return jsonResponse(
+      {
+        ok: false,
+        error: {
+          code: 'SERVER',
+          message: 'Variable de entorno API_KEY no configurada en Netlify.',
           details: null,
         },
       },
@@ -106,21 +173,26 @@ export default async function handler(request) {
 
   try {
     if (method === 'GET') {
-      const upstream = await fetchWithTimeout(gasUrl, {
-        method: 'GET',
-        headers: {
-          Accept: 'application/json',
+      const upstream = await fetchWithTimeout(
+        gasUrl,
+        {
+          method: 'GET',
+          headers: {
+            Accept: 'application/json',
+          },
         },
-      });
+        GET_TIMEOUT_MS
+      );
       const text = await upstream.text();
       const parsed = parseGasJson(text, upstream.status);
-      return jsonResponse(parsed, upstream.ok ? 200 : 502);
+      return jsonResponse(parsed, upstream.ok && parsed.ok === true ? 200 : 502);
     }
 
     if (method === 'POST') {
       let clientBody;
       try {
-        clientBody = await request.json();
+        const rawText = await request.text();
+        clientBody = rawText ? JSON.parse(rawText) : null;
       } catch {
         return jsonResponse(
           {
@@ -174,14 +246,18 @@ export default async function handler(request) {
               operation: clientBody.operation,
             };
 
-      const upstream = await fetchWithTimeout(gasUrl, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'text/plain;charset=utf-8',
-          Accept: 'application/json',
+      const upstream = await fetchWithTimeout(
+        gasUrl,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'text/plain;charset=utf-8',
+            Accept: 'application/json',
+          },
+          body: JSON.stringify(outgoingPayload),
         },
-        body: JSON.stringify(outgoingPayload),
-      });
+        POST_TIMEOUT_MS
+      );
 
       const text = await upstream.text();
       const parsed = parseGasJson(text, upstream.status);

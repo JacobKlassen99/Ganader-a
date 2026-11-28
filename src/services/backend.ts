@@ -12,8 +12,12 @@ import type {
 } from '../types/domain';
 import { normalizeSnapshotData } from '../utils/format';
 
-const BACKEND_ENDPOINT = '/api/backend';
-const DEFAULT_TIMEOUT_MS = 25000;
+const PRIMARY_BACKEND_ENDPOINT = '/api/backend';
+const NETLIFY_FALLBACK_ENDPOINT = '/.netlify/functions/backend';
+const HEALTH_TIMEOUT_MS = 20000;
+const DEFAULT_TIMEOUT_MS = 30000;
+
+let activeBackendEndpoint: string = PRIMARY_BACKEND_ENDPOINT;
 
 const KNOWN_ERROR_CODES = new Set<BackendErrorCode>([
   'UNAUTHORIZED',
@@ -41,18 +45,32 @@ function makeError(
   return { code, message, details };
 }
 
+interface RawFetchResult {
+  httpOk: boolean;
+  status: number;
+  body: Record<string, unknown> | null;
+  rawError?: string;
+  isHtmlOrNotFound?: boolean;
+}
+
 async function fetchJsonWithTimeout(
   url: string,
   init: RequestInit,
   timeoutMs = DEFAULT_TIMEOUT_MS
-): Promise<{ httpOk: boolean; status: number; body: Record<string, unknown> | null; rawError?: string }> {
+): Promise<RawFetchResult> {
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), timeoutMs);
 
   try {
+    const mergedHeaders = new Headers(init.headers);
+    mergedHeaders.set('Cache-Control', 'no-cache');
+    mergedHeaders.set('Pragma', 'no-cache');
+
     const response = await fetch(url, {
       ...init,
+      headers: mergedHeaders,
       cache: 'no-store',
+      credentials: 'same-origin',
       signal: controller.signal,
     });
 
@@ -65,6 +83,7 @@ async function fetchJsonWithTimeout(
         status: response.status,
         body: null,
         rawError: `Respuesta vacía del servidor (HTTP ${response.status}).`,
+        isHtmlOrNotFound: response.status === 404,
       };
     }
 
@@ -80,14 +99,19 @@ async function fetchJsonWithTimeout(
       }
       return { httpOk: response.ok, status: response.status, body: parsed };
     } catch {
+      const isHtml =
+        trimmed.startsWith('<!') || trimmed.toLowerCase().startsWith('<html');
       return {
         httpOk: response.ok,
         status: response.status,
         body: null,
+        isHtmlOrNotFound: response.status === 404 || isHtml,
         rawError:
           response.status === 404
             ? 'Intermediario /api/backend no disponible en este entorno.'
-            : `Respuesta inesperada del servidor (HTTP ${response.status}).`,
+            : isHtml
+              ? `El intermediario devolvió HTML en lugar de JSON (HTTP ${response.status}).`
+              : `Respuesta inesperada del servidor (HTTP ${response.status}).`,
       };
     }
   } catch (err) {
@@ -103,6 +127,34 @@ async function fetchJsonWithTimeout(
   } finally {
     window.clearTimeout(timer);
   }
+}
+
+// Intenta primero /api/backend y, si recibe 404 o HTML (p. ej. SPA fallback o caché de redirect en Netlify),
+// reintenta directamente contra /.netlify/functions/backend.
+async function fetchBackendWithFallback(
+  init: RequestInit,
+  timeoutMs = DEFAULT_TIMEOUT_MS
+): Promise<RawFetchResult> {
+  const firstUrl = activeBackendEndpoint;
+  const firstRes = await fetchJsonWithTimeout(firstUrl, init, timeoutMs);
+
+  if (firstRes.body !== null) {
+    return firstRes;
+  }
+
+  if (firstRes.isHtmlOrNotFound) {
+    const alternateUrl =
+      firstUrl === PRIMARY_BACKEND_ENDPOINT
+        ? NETLIFY_FALLBACK_ENDPOINT
+        : PRIMARY_BACKEND_ENDPOINT;
+    const secondRes = await fetchJsonWithTimeout(alternateUrl, init, timeoutMs);
+    if (secondRes.body !== null) {
+      activeBackendEndpoint = alternateUrl;
+      return secondRes;
+    }
+  }
+
+  return firstRes;
 }
 
 function extractBackendError(
@@ -123,21 +175,26 @@ function extractBackendError(
   return makeError(isNetwork ? 'NETWORK' : 'SERVER', fallbackMessage, null);
 }
 
-export async function checkHealth(): Promise<HealthResponse> {
-  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+export async function checkHealth(options?: {
+  bypassNavigatorOffline?: boolean;
+}): Promise<HealthResponse> {
+  if (
+    !options?.bypassNavigatorOffline &&
+    typeof navigator !== 'undefined' &&
+    !navigator.onLine
+  ) {
     return {
       ok: false,
       error: makeError('NETWORK', 'Dispositivo sin conexión a Internet.'),
     };
   }
 
-  const res = await fetchJsonWithTimeout(
-    BACKEND_ENDPOINT,
+  const res = await fetchBackendWithFallback(
     {
       method: 'GET',
       headers: { Accept: 'application/json' },
     },
-    10000
+    HEALTH_TIMEOUT_MS
   );
 
   if (!res.body) {
@@ -167,22 +224,31 @@ export async function checkHealth(): Promise<HealthResponse> {
   };
 }
 
-export async function fetchSnapshot(): Promise<BackendResponse<SnapshotData>> {
-  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+export async function fetchSnapshot(options?: {
+  bypassNavigatorOffline?: boolean;
+}): Promise<BackendResponse<SnapshotData>> {
+  if (
+    !options?.bypassNavigatorOffline &&
+    typeof navigator !== 'undefined' &&
+    !navigator.onLine
+  ) {
     return {
       ok: false,
       error: makeError('NETWORK', 'Sin conexión a Internet.'),
     };
   }
 
-  const res = await fetchJsonWithTimeout(BACKEND_ENDPOINT, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Accept: 'application/json',
+  const res = await fetchBackendWithFallback(
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({ action: 'snapshot' }),
     },
-    body: JSON.stringify({ action: 'snapshot' }),
-  });
+    DEFAULT_TIMEOUT_MS
+  );
 
   if (!res.body) {
     return {
@@ -211,26 +277,34 @@ export async function fetchSnapshot(): Promise<BackendResponse<SnapshotData>> {
 }
 
 export async function applyOperation(
-  operation: OperationPayload
+  operation: OperationPayload,
+  options?: { bypassNavigatorOffline?: boolean }
 ): Promise<BackendResponse<ApplySuccessData>> {
-  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+  if (
+    !options?.bypassNavigatorOffline &&
+    typeof navigator !== 'undefined' &&
+    !navigator.onLine
+  ) {
     return {
       ok: false,
       error: makeError('NETWORK', 'Sin conexión a Internet.'),
     };
   }
 
-  const res = await fetchJsonWithTimeout(BACKEND_ENDPOINT, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Accept: 'application/json',
+  const res = await fetchBackendWithFallback(
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({
+        action: 'apply',
+        operation,
+      }),
     },
-    body: JSON.stringify({
-      action: 'apply',
-      operation,
-    }),
-  });
+    DEFAULT_TIMEOUT_MS
+  );
 
   if (!res.body) {
     return {

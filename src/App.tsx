@@ -15,6 +15,7 @@ import { AppShell } from './components/AppShell';
 import { GanaderiaSelectorScreen } from './components/GanaderiaSelectorScreen';
 import { SyncDrawerModal } from './components/SyncDrawerModal';
 import { useGanaderiaView, useSyncStatus } from './hooks/useGanaderiaData';
+import { ensureSwRegistered } from './hooks/usePWAInstall';
 import { AjustesView } from './modules/AjustesView';
 import { AnimalDetailView } from './modules/AnimalDetailView';
 import { AnimalFormModal } from './modules/AnimalFormModal';
@@ -46,8 +47,9 @@ export default function App() {
   const syncStatus = useSyncStatus();
   const { data: view, isLoading } = useGanaderiaView(ganaderiaId);
 
-  // Al iniciar: hidratar IndexedDB y comenzar comprobación/sincronización sin bloquear UI
+  // Al iniciar: registrar Service Worker, hidratar IndexedDB y comenzar comprobación/sincronización sin bloquear UI
   useEffect(() => {
+    ensureSwRegistered();
     void preloadAppData();
     void getSelectedGanaderiaId().finally(() => {
       // Según especificación §2: al ingresar mostrar pantalla de selección de ganadería
