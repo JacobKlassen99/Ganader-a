@@ -1,7 +1,15 @@
 import React, { useState } from 'react';
-import { Scale, X } from 'lucide-react';
+import { Scale } from 'lucide-react';
 import type { DerivedGanaderiaView, Pesaje } from '../types/domain';
 import { ConfirmModal } from '../components/ConfirmModal';
+import {
+  getInputBorderClass,
+  ModalShell,
+  UI_BTN_PRIMARY,
+  UI_BTN_SECONDARY,
+  UI_INPUT_BASE,
+  UI_LABEL,
+} from '../components/ui';
 import { VoiceTextField } from '../components/VoiceTextField';
 import { createPesajeLocally, updatePesajeLocally } from '../hooks/useGanaderiaData';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
@@ -105,56 +113,42 @@ export const AnimalWeighingModal: React.FC<AnimalWeighingModalProps> = ({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 bg-black/50 flex items-end sm:items-center justify-center p-0 sm:p-4 overscroll-contain"
-      onClick={() => !saving && onClose()}
-    >
-      <div
-        className="w-full sm:max-w-md bg-white rounded-t-xl sm:rounded-lg border border-[#BDD0C4] max-h-[92dvh] flex flex-col overflow-hidden"
-        onClick={(e) => e.stopPropagation()}
+    <>
+      <ModalShell
+        open={open}
+        title={editingPesaje ? `Editar pesaje #${caravana}` : `Registrar pesaje #${caravana}`}
+        icon={Scale}
+        iconTone="blue"
+        maxWidthClass="sm:max-w-md"
+        disabledClose={saving}
+        onClose={onClose}
       >
-        <div className="shrink-0 px-4 py-3 bg-[#E6F1EA] border-b border-[#C3D1C7] flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
-            <Scale className="w-4 h-4 text-[#2563A6] shrink-0" />
-            <h2 className="text-sm sm:text-base font-bold text-[#194534] truncate">
-              {editingPesaje ? `Editar pesaje #${caravana}` : `Registrar pesaje #${caravana}`}
-            </h2>
-          </div>
-          <button
-            type="button"
-            disabled={saving}
-            onClick={onClose}
-            className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-md text-[#194534] hover:bg-[#D5E7DC]"
-            aria-label="Cerrar"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
         <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
-          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 space-y-3.5">
+          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 space-y-4">
             {error && (
-              <div className="p-2.5 text-xs font-medium text-[#B91C1C] bg-[#FEF2F2] border border-[#F2B8B8] rounded-md">
+              <div className="p-3 text-xs font-semibold text-[#C81E1E] bg-[#FEF2F2] border border-[#FECACA] rounded-xl">
                 {error}
               </div>
             )}
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-bold text-[#1E2B24] mb-1">
-                  Fecha <span className="text-[#194534]">*</span>
+                <label className={UI_LABEL}>
+                  Fecha <span className="text-[#DC2626]">*</span>
                 </label>
                 <input
                   type="date"
                   value={fecha}
                   onChange={(e) => setFecha(e.target.value)}
-                  className="w-full min-h-[44px] px-3 py-2 text-sm font-data text-[#111815] rounded-md border border-[#9FB3A6] bg-white focus:outline-none focus:border-[#194534] focus:ring-1 focus:ring-[#194534]/20"
+                  className={`${UI_INPUT_BASE} font-data ${getInputBorderClass({
+                    isRequiredEmpty: !fecha,
+                  })}`}
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-[#1E2B24] mb-1">
-                  Peso (kg) <span className="text-[#194534]">*</span>
+                <label className={UI_LABEL}>
+                  Peso (kg) <span className="text-[#DC2626]">*</span>
                 </label>
                 <input
                   type="text"
@@ -162,7 +156,9 @@ export const AnimalWeighingModal: React.FC<AnimalWeighingModalProps> = ({
                   value={pesoStr}
                   onChange={(e) => setPesoStr(e.target.value)}
                   placeholder="Ej. 385,5"
-                  className="w-full min-h-[44px] px-3 py-2 text-sm font-data font-semibold text-[#111815] placeholder:text-[#5A6B61] placeholder:font-normal rounded-md border border-[#9FB3A6] bg-white focus:outline-none focus:border-[#194534] focus:ring-1 focus:ring-[#194534]/20"
+                  className={`${UI_INPUT_BASE} font-data font-semibold ${getInputBorderClass({
+                    isRequiredEmpty: !pesoStr.trim(),
+                  })}`}
                 />
               </div>
             </div>
@@ -176,25 +172,21 @@ export const AnimalWeighingModal: React.FC<AnimalWeighingModalProps> = ({
             />
           </div>
 
-          <div className="shrink-0 px-4 py-3 bg-[#EEF4F0] border-t border-[#C3D1C7] pb-safe flex items-center justify-end gap-2.5">
+          <div className="shrink-0 px-4 py-3.5 bg-white border-t border-[#EDF0F4] pb-safe flex items-center justify-end gap-2.5">
             <button
               type="button"
               disabled={saving}
               onClick={onClose}
-              className="min-h-[44px] px-4 py-2 text-xs font-semibold text-[#1E2B24] bg-white border border-[#8FA598] rounded-md hover:bg-[#E6F1EA]"
+              className={UI_BTN_SECONDARY}
             >
               Cancelar
             </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="min-h-[44px] px-5 py-2 text-xs font-bold text-white bg-[#194534] hover:bg-[#123326] rounded-md disabled:opacity-60"
-            >
+            <button type="submit" disabled={saving} className={UI_BTN_PRIMARY}>
               {saving ? 'Guardando...' : 'Guardar pesaje'}
             </button>
           </div>
         </form>
-      </div>
+      </ModalShell>
 
       <ConfirmModal
         open={Boolean(dupWarning)}
@@ -214,6 +206,6 @@ export const AnimalWeighingModal: React.FC<AnimalWeighingModalProps> = ({
         }}
         onCancel={() => setDupWarning(null)}
       />
-    </div>
+    </>
   );
 };

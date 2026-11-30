@@ -136,6 +136,28 @@ export function formatAge(birthYmd: string, referenceYmd?: string): string {
   return `${years} a ${remMonths} m`;
 }
 
+export function formatAgeFull(birthYmd: string, referenceYmd?: string): string {
+  const ref = referenceYmd || getTodayLaPaz();
+  const days = diffDays(birthYmd, ref);
+  if (days === null || days < 0) return '—';
+  if (days < 30) {
+    return days === 1 ? '1 día' : `${days} días`;
+  }
+  const monthsTotal = getAgeInMonths(birthYmd, ref);
+  if (monthsTotal === null) return '—';
+  if (monthsTotal < 12) {
+    return monthsTotal === 1 ? '1 mes' : `${monthsTotal} meses`;
+  }
+  const years = Math.floor(monthsTotal / 12);
+  const remMonths = monthsTotal % 12;
+  const yearsLabel = years === 1 ? '1 año' : `${years} años`;
+  if (remMonths === 0) {
+    return yearsLabel;
+  }
+  const monthsLabel = remMonths === 1 ? '1 mes' : `${remMonths} meses`;
+  return `${yearsLabel} ${monthsLabel}`;
+}
+
 export function isYearEqual(ymd: string | undefined | null, year: number): boolean {
   if (!ymd) return false;
   const norm = normalizeDateYmd(ymd);

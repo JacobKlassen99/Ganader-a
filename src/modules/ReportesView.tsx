@@ -1,11 +1,12 @@
-// Módulo Reportes: selector desplegable con diferenciación visual, filtros resaltados, tabla definida y vista móvil compacta
+// Módulo Reportes: menú agrupado estilo tarjetas blancas limpias + vista detallada filtrable, imprimible y exportable a Excel
 
 import React, { useMemo, useState } from 'react';
 import {
   AlertOctagon,
+  ArrowLeft,
   Baby,
-  BarChart3,
   ChevronDown,
+  ChevronRight,
   ChevronUp,
   Eye,
   FileSpreadsheet,
@@ -25,6 +26,14 @@ import type {
   Sexo,
 } from '../types/domain';
 import { ESTADOS_EXISTENTES, TODOS_LOS_ESTADOS } from '../types/domain';
+import { CustomSelect, type CustomSelectOption } from '../components/CustomSelect';
+import {
+  getInputBorderClass,
+  IconBox,
+  SectionLabel,
+  UI_CARD,
+  UI_DIVIDER_LIST,
+} from '../components/ui';
 import { formatAge, formatDateDisplay, getCurrentYearLaPaz, getTodayLaPaz } from '../utils/dates';
 import { exportReportToExcel } from '../utils/excel';
 import {
@@ -35,87 +44,95 @@ import {
   formatWeight,
   getGanaderiaNombre,
 } from '../utils/format';
-import type { IconComponent } from '../utils/theme';
+import {
+  getEstadoSelectOption,
+  SEXO_FILTER_OPTIONS,
+  TONE_STYLES,
+  type IconComponent,
+  type SemanticTone,
+} from '../utils/theme';
 import { computeWeightSummary } from '../utils/weightStats';
 
-const REPORT_TYPES: {
+interface ReportMeta {
   id: ReportType;
+  group: 'inventario' | 'seguimiento';
   label: string;
-  accentText: string;
-  accentBg: string;
-  accentBorder: string;
+  description: string;
+  tone: SemanticTone;
   Icon: IconComponent;
-}[] = [
+}
+
+const REPORT_TYPES: ReportMeta[] = [
   {
     id: 'inventario',
+    group: 'inventario',
     label: 'Inventario de ganado',
-    accentText: 'text-[#194534]',
-    accentBg: 'bg-[#E6F1EA]',
-    accentBorder: 'border-[#9AB5A4]',
+    description: 'Listado general con sexo, edad, estado y último peso',
+    tone: 'green',
     Icon: Layers,
   },
   {
     id: 'nacimientos',
+    group: 'inventario',
     label: 'Nacimientos',
-    accentText: 'text-[#268344]',
-    accentBg: 'bg-[#E6F4EB]',
-    accentBorder: 'border-[#9BD1AE]',
+    description: 'Crías nacidas en el período con madre y padre',
+    tone: 'green',
     Icon: Baby,
   },
   {
     id: 'compras',
+    group: 'inventario',
     label: 'Compras',
-    accentText: 'text-[#2563A6]',
-    accentBg: 'bg-[#EAF2FB]',
-    accentBorder: 'border-[#B6D1EE]',
+    description: 'Animales incorporados por compra según fecha de ingreso',
+    tone: 'blue',
     Icon: ShoppingCart,
   },
   {
     id: 'ventas',
+    group: 'inventario',
     label: 'Ventas',
-    accentText: 'text-[#A66B20]',
-    accentBg: 'bg-[#FBF2E4]',
-    accentBorder: 'border-[#E4C392]',
+    description: 'Bajas por venta con fecha, estado anterior y detalle',
+    tone: 'amber',
     Icon: Tag,
   },
   {
     id: 'muertes',
+    group: 'inventario',
     label: 'Muertes',
-    accentText: 'text-[#B91C1C]',
-    accentBg: 'bg-[#FEF2F2]',
-    accentBorder: 'border-[#F2B8B8]',
+    description: 'Registro de muertes ocurridas en el período',
+    tone: 'red',
     Icon: AlertOctagon,
   },
   {
     id: 'pesajes',
+    group: 'seguimiento',
     label: 'Pesajes',
-    accentText: 'text-[#2563A6]',
-    accentBg: 'bg-[#EAF2FB]',
-    accentBorder: 'border-[#B6D1EE]',
+    description: 'Controles de peso registrados y promedio del período',
+    tone: 'blue',
     Icon: Scale,
   },
   {
     id: 'ganancia',
+    group: 'seguimiento',
     label: 'Ganancia de peso',
-    accentText: 'text-[#268344]',
-    accentBg: 'bg-[#E6F4EB]',
-    accentBorder: 'border-[#9BD1AE]',
+    description: 'Diferencia entre pesajes y ganancia diaria promedio',
+    tone: 'green',
     Icon: TrendingUp,
   },
   {
     id: 'observaciones',
+    group: 'seguimiento',
     label: 'Observaciones',
-    accentText: 'text-[#B91C1C]',
-    accentBg: 'bg-[#FEF2F2]',
-    accentBorder: 'border-[#F2B8B8]',
+    description: 'Notas sanitarias, tratamientos y comentarios registrados',
+    tone: 'red',
     Icon: MessageSquare,
   },
   {
     id: 'reproduccion',
+    group: 'seguimiento',
     label: 'Reproducción y crías por madre',
-    accentText: 'text-[#8C619E]',
-    accentBg: 'bg-[#F3EDF7]',
-    accentBorder: 'border-[#CEB8D9]',
+    description: 'Hembras gestantes y total de crías por madre',
+    tone: 'violet',
     Icon: Heart,
   },
 ];
@@ -127,7 +144,7 @@ interface ReportesViewProps {
 
 export const ReportesView: React.FC<ReportesViewProps> = ({ view, onSelectAnimal }) => {
   const anioActual = getCurrentYearLaPaz();
-  const [reportType, setReportType] = useState<ReportType>('inventario');
+  const [activeReport, setActiveReport] = useState<ReportType | null>(null);
   const [fechaDesde, setFechaDesde] = useState(`${anioActual}-01-01`);
   const [fechaHasta, setFechaHasta] = useState(getTodayLaPaz());
   const [sexoFilter, setSexoFilter] = useState<'todos' | Sexo>('todos');
@@ -136,8 +153,10 @@ export const ReportesView: React.FC<ReportesViewProps> = ({ view, onSelectAnimal
   );
   const [expandedCardKey, setExpandedCardKey] = useState<string | null>(null);
 
+  const reportType: ReportType = activeReport ?? 'inventario';
+
   const reportData = useMemo(() => {
-    if (!view) {
+    if (!view || !activeReport) {
       return {
         columns: [] as string[],
         rows: [] as {
@@ -358,9 +377,7 @@ export const ReportesView: React.FC<ReportesViewProps> = ({ view, onSelectAnimal
         .sort((a, b) => b.fecha.localeCompare(a.fecha));
 
       const avg =
-        list.length > 0
-          ? list.reduce((acc, p) => acc + p.peso, 0) / list.length
-          : null;
+        list.length > 0 ? list.reduce((acc, p) => acc + p.peso, 0) / list.length : null;
 
       return {
         columns: ['Fecha', 'Caravana', 'Sexo', 'Peso (kg)', 'Observación'],
@@ -387,7 +404,7 @@ export const ReportesView: React.FC<ReportesViewProps> = ({ view, onSelectAnimal
         }),
         summaryLines: [
           `Total pesajes: ${formatInteger(list.length)}`,
-          ...(avg !== null ? [`Peso promedio: ${formatWeight(avg)}`] : []),
+          ...(avg !== null ? [`Promedio: ${formatWeight(avg)}`] : []),
         ],
       };
     }
@@ -449,8 +466,8 @@ export const ReportesView: React.FC<ReportesViewProps> = ({ view, onSelectAnimal
           },
         })),
         summaryLines: [
-          `Animales evaluados: ${formatInteger(rows.length)}`,
-          ...(avgGain !== null ? [`Ganancia promedio diaria: ${formatDailyGain(avgGain)}`] : []),
+          `Evaluados: ${formatInteger(rows.length)}`,
+          ...(avgGain !== null ? [`Ganancia promedio: ${formatDailyGain(avgGain)}`] : []),
         ],
       };
     }
@@ -487,7 +504,7 @@ export const ReportesView: React.FC<ReportesViewProps> = ({ view, onSelectAnimal
       };
     }
 
-    // Reproducción y cantidad de crías por madre
+    // Reproducción y crías por madre
     const criasByMother = new Map<string, typeof view.ganado>();
     for (const a of view.ganado) {
       if (a.eliminado || !a.madreId) continue;
@@ -533,15 +550,14 @@ export const ReportesView: React.FC<ReportesViewProps> = ({ view, onSelectAnimal
         },
       })),
       summaryLines: [
-        `Madres con crías o gestantes: ${formatInteger(mothers.length)}`,
-        `Total crías vinculadas: ${formatInteger(totalCrias)}`,
+        `Madres: ${formatInteger(mothers.length)}`,
+        `Crías vinculadas: ${formatInteger(totalCrias)}`,
       ],
     };
-  }, [view, reportType, fechaDesde, fechaHasta, sexoFilter, estadoFilter]);
+  }, [view, activeReport, reportType, fechaDesde, fechaHasta, sexoFilter, estadoFilter]);
 
   const currentReportMeta =
     REPORT_TYPES.find((r) => r.id === reportType) ?? REPORT_TYPES[0];
-  const ReportIcon = currentReportMeta.Icon;
 
   const usesPeriodFilter = !['inventario', 'ganancia', 'reproduccion'].includes(reportType);
   const usesEstadoFilter = ['inventario', 'ganancia'].includes(reportType);
@@ -560,40 +576,115 @@ export const ReportesView: React.FC<ReportesViewProps> = ({ view, onSelectAnimal
   const getCellStyle = (cell: string | number, idx: number): string => {
     const val = String(cell);
     if (reportType === 'observaciones' && idx === 4) {
-      return 'text-[#B91C1C] font-semibold';
+      return 'text-[#C81E1E] font-medium';
     }
     if (reportType === 'ganancia' && (idx === 4 || idx === 6)) {
-      if (val.startsWith('+')) return 'font-data font-bold text-[#268344]';
-      if (val.startsWith('-')) return 'font-data font-bold text-[#B91C1C]';
-      return 'font-data font-bold text-[#111815]';
+      if (val.startsWith('+')) return 'font-data font-bold text-[#1F7A38]';
+      if (val.startsWith('-')) return 'font-data font-bold text-[#C81E1E]';
+      return 'font-data font-bold text-[#0F172A]';
     }
-    if (val === 'Macho') return 'font-bold text-[#2563A6]';
-    if (val === 'Hembra') return 'font-bold text-[#A74777]';
-    if (val === 'Actual') return 'font-bold text-[#268344]';
-    if (val === 'Gestante') return 'font-bold text-[#8C619E]';
-    if (val === 'En engorde' || val === 'Vendido') return 'font-bold text-[#A66B20]';
-    if (val === 'Muerto') return 'font-bold text-[#B91C1C]';
-    if (idx === 0) return 'font-data font-bold text-[#111815]';
-    return 'text-[#1E2B24] font-medium';
+    if (val === 'Macho') return 'font-semibold text-[#2563EB]';
+    if (val === 'Hembra') return 'font-semibold text-[#BE185D]';
+    if (val === 'Actual') return 'font-semibold text-[#1F7A38]';
+    if (val === 'Gestante') return 'font-semibold text-[#7C3AED]';
+    if (val === 'En engorde' || val === 'Vendido') return 'font-semibold text-[#C26A0A]';
+    if (val === 'Muerto') return 'font-semibold text-[#C81E1E]';
+    if (idx === 0) return 'font-data font-bold text-[#0F172A]';
+    return 'text-[#334155] font-medium';
   };
 
+  // Vista catálogo agrupado (estilo Administración de las capturas de referencia)
+  if (!activeReport) {
+    const groupInventario = REPORT_TYPES.filter((r) => r.group === 'inventario');
+    const groupSeguimiento = REPORT_TYPES.filter((r) => r.group === 'seguimiento');
+
+    return (
+      <div className="space-y-5 max-w-3xl">
+        <section>
+          <SectionLabel>Inventario y movimientos</SectionLabel>
+          <div className={`${UI_CARD} ${UI_DIVIDER_LIST}`}>
+            {groupInventario.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  setActiveReport(item.id);
+                  setExpandedCardKey(null);
+                }}
+                className="w-full min-h-[70px] px-4 py-3.5 text-left hover:bg-[#F8FAFC] flex items-center justify-between gap-3.5 transition-colors"
+              >
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <IconBox icon={item.Icon} tone={item.tone} size="md" />
+                  <div className="min-w-0">
+                    <div className="text-[15px] font-bold text-[#0F172A] leading-tight truncate">
+                      {item.label}
+                    </div>
+                    <div className="text-xs text-[#64748B] mt-0.5 truncate">
+                      {item.description}
+                    </div>
+                  </div>
+                </div>
+                <ChevronRight className="w-4 h-4 text-[#94A3B8] shrink-0" />
+              </button>
+            ))}
+          </div>
+        </section>
+
+        <section>
+          <SectionLabel>Seguimiento y producción</SectionLabel>
+          <div className={`${UI_CARD} ${UI_DIVIDER_LIST}`}>
+            {groupSeguimiento.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  setActiveReport(item.id);
+                  setExpandedCardKey(null);
+                }}
+                className="w-full min-h-[70px] px-4 py-3.5 text-left hover:bg-[#F8FAFC] flex items-center justify-between gap-3.5 transition-colors"
+              >
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <IconBox icon={item.Icon} tone={item.tone} size="md" />
+                  <div className="min-w-0">
+                    <div className="text-[15px] font-bold text-[#0F172A] leading-tight truncate">
+                      {item.label}
+                    </div>
+                    <div className="text-xs text-[#64748B] mt-0.5 truncate">
+                      {item.description}
+                    </div>
+                  </div>
+                </div>
+                <ChevronRight className="w-4 h-4 text-[#94A3B8] shrink-0" />
+              </button>
+            ))}
+          </div>
+        </section>
+      </div>
+    );
+  }
+
+  // Vista del reporte seleccionado
   return (
     <div className="space-y-4">
-      {/* Controles no imprimibles */}
+      {/* Barra superior no imprimible */}
       <div className="no-print space-y-3">
-        <div className="rounded-lg border border-[#BDD0C4] bg-[#E6F1EA] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex items-center gap-2">
-            <BarChart3 className="w-5 h-5 text-[#194534] shrink-0" />
-            <h1 className="text-base font-bold text-[#194534]">Reportes</h1>
-          </div>
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <button
+            type="button"
+            onClick={() => setActiveReport(null)}
+            className="min-h-[42px] px-3.5 rounded-xl border border-[#E4E7EC] bg-white hover:bg-[#F8FAFC] inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-[#1E293B] transition-colors"
+          >
+            <ArrowLeft className="w-4 h-4 text-[#475569]" />
+            Todos los reportes
+          </button>
 
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => window.print()}
-              className="min-h-[40px] px-3.5 py-1.5 rounded-md bg-[#194534] hover:bg-[#123326] text-white text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+              className="min-h-[42px] px-3.5 py-2 rounded-xl border border-[#E4E7EC] bg-white hover:bg-[#F8FAFC] text-[#1E293B] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
             >
-              <Printer className="w-4 h-4" />
+              <Printer className="w-4 h-4 text-[#475569]" />
               Imprimir / PDF
             </button>
 
@@ -601,7 +692,7 @@ export const ReportesView: React.FC<ReportesViewProps> = ({ view, onSelectAnimal
               type="button"
               onClick={handleExportExcel}
               disabled={!view || reportData.rows.length === 0}
-              className="min-h-[40px] px-3.5 py-1.5 rounded-md bg-[#268344] hover:bg-[#1E6B37] text-white text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap disabled:opacity-50 transition-colors"
+              className="min-h-[42px] px-3.5 py-2 rounded-xl bg-[#1F7A38] hover:bg-[#17602B] text-white text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap disabled:opacity-50 transition-colors"
             >
               <FileSpreadsheet className="w-4 h-4" />
               Exportar Excel
@@ -609,65 +700,66 @@ export const ReportesView: React.FC<ReportesViewProps> = ({ view, onSelectAnimal
           </div>
         </div>
 
-        {/* Selector de tipo de reporte y filtros contextuales */}
-        <div className="rounded-lg border border-[#BDD0C4] bg-white p-3.5 space-y-3">
-          <div className="space-y-1.5">
-            <label className="block text-xs font-bold text-[#1E2B24]">Tipo de reporte</label>
-            <div className="flex items-center gap-2.5">
-              <span
-                className={`w-10 h-10 rounded-md border flex items-center justify-center shrink-0 ${currentReportMeta.accentBg} ${currentReportMeta.accentBorder} ${currentReportMeta.accentText}`}
-              >
-                <ReportIcon className="w-5 h-5 stroke-[2.25]" />
-              </span>
-              <select
-                value={reportType}
-                onChange={(e) => {
-                  setReportType(e.target.value as ReportType);
-                  setExpandedCardKey(null);
-                }}
-                className="flex-1 min-w-0 sm:max-w-md min-h-[42px] px-3 text-sm font-bold border-2 border-[#9AB5A4] rounded-md bg-white text-[#111815] focus:outline-none focus:border-[#194534]"
-              >
-                {REPORT_TYPES.map((rt) => (
-                  <option key={rt.id} value={rt.id}>
-                    {rt.label}
-                  </option>
-                ))}
-              </select>
+        {/* Selector rápido y filtros contextuales */}
+        <div className={`${UI_CARD} p-4 space-y-3.5`}>
+          <div className="flex items-center gap-3">
+            <IconBox
+              icon={currentReportMeta.Icon}
+              tone={currentReportMeta.tone}
+              size="md"
+            />
+            <div className="flex-1 min-w-0">
+              <label className="block text-[11px] font-semibold text-[#64748B] mb-1">
+                Tipo de reporte
+              </label>
+              <div className="w-full sm:max-w-md">
+                <CustomSelect
+                  value={reportType}
+                  onChange={(next) => {
+                    setActiveReport(next);
+                    setExpandedCardKey(null);
+                  }}
+                  options={REPORT_TYPES.map((rt) => ({
+                    value: rt.id,
+                    label: rt.label,
+                    icon: rt.Icon,
+                    iconClassName: TONE_STYLES[rt.tone].textClass,
+                  }))}
+                  ariaLabel="Tipo de reporte"
+                  minMenuWidth={240}
+                />
+              </div>
             </div>
           </div>
 
           {(usesPeriodFilter || usesEstadoFilter || usesSexoFilter) && (
-            <div className="pt-3 border-t border-[#D4DFD7] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+            <div className="pt-3.5 border-t border-[#EDF0F4] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               {usesPeriodFilter && (
                 <>
                   <div>
-                    <label className="block text-xs font-semibold text-[#1E2B24] mb-1">
+                    <label className="block text-xs font-semibold text-[#475569] mb-1">
                       Desde
                     </label>
                     <input
                       type="date"
                       value={fechaDesde}
                       onChange={(e) => setFechaDesde(e.target.value)}
-                      className={`w-full min-h-[40px] px-2.5 text-xs font-data font-bold rounded-md border focus:outline-none focus:border-[#194534] ${
-                        fechaDesde
-                          ? 'border-[#194534] bg-[#E6F1EA]/60 text-[#194534]'
-                          : 'border-[#9FB3A6] bg-white text-[#111815]'
-                      }`}
+                      className={`w-full min-h-[42px] px-3 text-xs font-data font-semibold rounded-xl border focus:outline-none focus:border-[#166534] ${getInputBorderClass(
+                        { isHighlighted: Boolean(fechaDesde) }
+                      )}`}
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-[#1E2B24] mb-1">
+                    <label className="block text-xs font-semibold text-[#475569] mb-1">
                       Hasta
                     </label>
                     <input
                       type="date"
                       value={fechaHasta}
                       onChange={(e) => setFechaHasta(e.target.value)}
-                      className={`w-full min-h-[40px] px-2.5 text-xs font-data font-bold rounded-md border focus:outline-none focus:border-[#194534] ${
-                        fechaHasta
-                          ? 'border-[#194534] bg-[#E6F1EA]/60 text-[#194534]'
-                          : 'border-[#9FB3A6] bg-white text-[#111815]'
-                      }`}
+                      className={`w-full min-h-[42px] px-3 text-xs font-data font-semibold rounded-xl border focus:outline-none focus:border-[#166534] ${getInputBorderClass(
+                        { isHighlighted: Boolean(fechaHasta) }
+                      )}`}
                     />
                   </div>
                 </>
@@ -675,45 +767,43 @@ export const ReportesView: React.FC<ReportesViewProps> = ({ view, onSelectAnimal
 
               {usesEstadoFilter && (
                 <div>
-                  <label className="block text-xs font-semibold text-[#1E2B24] mb-1">Estado</label>
-                  <select
+                  <label className="block text-xs font-semibold text-[#475569] mb-1">Estado</label>
+                  <CustomSelect
                     value={estadoFilter}
-                    onChange={(e) =>
-                      setEstadoFilter(e.target.value as 'existentes' | 'todos' | EstadoGanado)
+                    onChange={(next) => setEstadoFilter(next)}
+                    options={
+                      [
+                        {
+                          value: 'existentes',
+                          label: 'Existentes (Actual, Gestante, Engorde)',
+                          icon: Layers,
+                          iconClassName: 'text-[#1F7A38]',
+                        },
+                        { value: 'todos', label: 'Todos los estados' },
+                        ...TODOS_LOS_ESTADOS.map((st) => getEstadoSelectOption(st)),
+                      ] as readonly CustomSelectOption<'existentes' | 'todos' | EstadoGanado>[]
                     }
-                    className={`w-full min-h-[40px] px-2.5 text-xs font-bold rounded-md border focus:outline-none focus:border-[#194534] ${
-                      estadoFilter !== 'todos'
-                        ? 'border-[#194534] bg-[#E6F1EA]/60 text-[#194534]'
-                        : 'border-[#9FB3A6] bg-white text-[#111815]'
-                    }`}
-                  >
-                    <option value="existentes">Existentes (Actual, Gestante, Engorde)</option>
-                    <option value="todos">Todos los estados</option>
-                    {TODOS_LOS_ESTADOS.map((st) => (
-                      <option key={st} value={st}>
-                        {st}
-                      </option>
-                    ))}
-                  </select>
+                    ariaLabel="Estado"
+                    isHighlighted={estadoFilter !== 'todos'}
+                    preserveSelectedColor={
+                      estadoFilter !== 'todos' && estadoFilter !== 'existentes'
+                    }
+                    minMenuWidth={240}
+                  />
                 </div>
               )}
 
               {usesSexoFilter && (
                 <div>
-                  <label className="block text-xs font-semibold text-[#1E2B24] mb-1">Sexo</label>
-                  <select
+                  <label className="block text-xs font-semibold text-[#475569] mb-1">Sexo</label>
+                  <CustomSelect
                     value={sexoFilter}
-                    onChange={(e) => setSexoFilter(e.target.value as 'todos' | Sexo)}
-                    className={`w-full min-h-[40px] px-2.5 text-xs font-bold rounded-md border focus:outline-none focus:border-[#194534] ${
-                      sexoFilter !== 'todos'
-                        ? 'border-[#194534] bg-[#E6F1EA]/60 text-[#194534]'
-                        : 'border-[#9FB3A6] bg-white text-[#111815]'
-                    }`}
-                  >
-                    <option value="todos">Todos</option>
-                    <option value="Macho">Macho</option>
-                    <option value="Hembra">Hembra</option>
-                  </select>
+                    onChange={(next) => setSexoFilter(next)}
+                    options={SEXO_FILTER_OPTIONS}
+                    ariaLabel="Sexo"
+                    isHighlighted={sexoFilter !== 'todos'}
+                    minMenuWidth={160}
+                  />
                 </div>
               )}
             </div>
@@ -722,51 +812,43 @@ export const ReportesView: React.FC<ReportesViewProps> = ({ view, onSelectAnimal
       </div>
 
       {/* Área imprimible del reporte */}
-      <div className="border border-[#BDD0C4] rounded-lg bg-white overflow-hidden print-container">
-        <div className="px-4 py-3 bg-[#E6F1EA] border-b border-[#BDD0C4] flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex items-center gap-2.5">
-            <ReportIcon className={`w-5 h-5 shrink-0 no-print ${currentReportMeta.accentText}`} />
-            <div>
-              <h2 className="text-sm sm:text-base font-bold text-[#111815]">
-                {currentReportMeta.label} — {view ? getGanaderiaNombre(view.ganaderiaId) : ''}
-              </h2>
-              <p className="text-xs font-semibold text-[#3D4C44] mt-0.5">
-                {usesPeriodFilter
-                  ? `Período: ${formatDateDisplay(fechaDesde)} al ${formatDateDisplay(fechaHasta)}`
-                  : `Emitido el ${formatDateDisplay(getTodayLaPaz())}`}
-              </p>
-            </div>
+      <div className={`${UI_CARD} print-container`}>
+        <div className="px-4 py-3.5 bg-white border-b border-[#EDF0F4] flex flex-wrap items-center justify-between gap-2.5">
+          <div>
+            <h2 className="text-[15px] sm:text-base font-bold text-[#0F172A]">
+              {currentReportMeta.label} — {view ? getGanaderiaNombre(view.ganaderiaId) : ''}
+            </h2>
+            <p className="text-xs text-[#64748B] mt-0.5">
+              {usesPeriodFilter
+                ? `Período: ${formatDateDisplay(fechaDesde)} al ${formatDateDisplay(fechaHasta)}`
+                : `Emitido el ${formatDateDisplay(getTodayLaPaz())}`}
+            </p>
           </div>
 
-          <div className="flex items-center flex-wrap gap-2">
+          <div className="flex items-center flex-wrap gap-3 text-xs font-bold text-[#1F7A38] tabular-nums">
             {reportData.summaryLines.map((line) => (
-              <span
-                key={line}
-                className="px-2.5 py-1 rounded-md bg-white border border-[#9AB5A4] text-xs font-bold text-[#194534] tabular-nums"
-              >
-                {line}
-              </span>
+              <span key={line}>{line}</span>
             ))}
           </div>
         </div>
 
-        {/* Vista Móvil: Filas compactas con información principal y botón de detalle */}
-        <div className="block sm:hidden divide-y divide-[#CFDCD3] no-print">
+        {/* Vista móvil compacta */}
+        <div className={`block sm:hidden ${UI_DIVIDER_LIST} no-print`}>
           {reportData.rows.length === 0 ? (
-            <div className="px-4 py-8 text-center text-xs font-semibold text-[#3D4C44]">
+            <div className="px-4 py-10 text-center text-sm font-medium text-[#64748B]">
               No hay datos disponibles para este reporte con los filtros actuales.
             </div>
           ) : (
             reportData.rows.map((row) => {
               const isExpanded = expandedCardKey === row.key;
               return (
-                <div key={row.key} className="p-3 space-y-1.5">
+                <div key={row.key} className="p-3.5 space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
                     <button
                       type="button"
                       onClick={() => row.animalId && onSelectAnimal(row.animalId)}
                       className={`font-data font-bold text-sm text-left ${
-                        row.animalId ? 'text-[#194534] underline' : 'text-[#111815]'
+                        row.animalId ? 'text-[#1F7A38] hover:underline' : 'text-[#0F172A]'
                       }`}
                     >
                       {row.cells[0]}
@@ -779,7 +861,7 @@ export const ReportesView: React.FC<ReportesViewProps> = ({ view, onSelectAnimal
                       <button
                         type="button"
                         onClick={() => setExpandedCardKey(isExpanded ? null : row.key)}
-                        className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-md border border-[#BDD0C4] bg-[#F4F7F5] text-[#194534]"
+                        className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-xl border border-[#E4E7EC] bg-[#F8FAFC] text-[#475569]"
                         aria-label="Ver detalles"
                       >
                         {isExpanded ? (
@@ -791,32 +873,28 @@ export const ReportesView: React.FC<ReportesViewProps> = ({ view, onSelectAnimal
                     </div>
                   </div>
 
-                  <div className="text-xs text-[#2B3932] flex flex-wrap gap-x-4 gap-y-1">
+                  <div className="text-xs text-[#475569] flex flex-wrap gap-x-4 gap-y-1">
                     {reportData.columns[2] && row.cells[2] !== undefined && (
                       <div>
-                        <span className="font-semibold text-[#3D4C44]">
-                          {reportData.columns[2]}:{' '}
-                        </span>
+                        <span className="text-[#64748B]">{reportData.columns[2]}: </span>
                         <span className={getCellStyle(row.cells[2], 2)}>{row.cells[2]}</span>
                       </div>
                     )}
                     {reportData.columns[3] && row.cells[3] !== undefined && (
                       <div>
-                        <span className="font-semibold text-[#3D4C44]">
-                          {reportData.columns[3]}:{' '}
-                        </span>
+                        <span className="text-[#64748B]">{reportData.columns[3]}: </span>
                         <span className={getCellStyle(row.cells[3], 3)}>{row.cells[3]}</span>
                       </div>
                     )}
                   </div>
 
                   {isExpanded && (
-                    <div className="pt-2.5 mt-2 border-t border-[#CFDCD3] text-xs space-y-1.5 bg-[#F4F7F5] p-2.5 rounded-md">
+                    <div className="pt-2.5 mt-2 border-t border-[#EDF0F4] text-xs space-y-1.5 bg-[#F8FAFC] p-3 rounded-xl">
                       {reportData.columns.map((col, idx) => {
                         if (idx < 2) return null;
                         return (
                           <div key={col} className="flex justify-between gap-2">
-                            <span className="font-semibold text-[#3D4C44]">{col}:</span>
+                            <span className="text-[#64748B]">{col}:</span>
                             <span className={`text-right ${getCellStyle(row.cells[idx], idx)}`}>
                               {row.cells[idx]}
                             </span>
@@ -828,7 +906,7 @@ export const ReportesView: React.FC<ReportesViewProps> = ({ view, onSelectAnimal
                           <button
                             type="button"
                             onClick={() => onSelectAnimal(row.animalId!)}
-                            className="min-h-[36px] px-3 py-1.5 rounded-md bg-[#194534] text-white text-xs font-bold inline-flex items-center gap-1.5"
+                            className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-[#1F7A38] text-white text-xs font-bold inline-flex items-center gap-1.5"
                           >
                             <Eye className="w-3.5 h-3.5" />
                             Ver ficha del animal
@@ -843,24 +921,24 @@ export const ReportesView: React.FC<ReportesViewProps> = ({ view, onSelectAnimal
           )}
         </div>
 
-        {/* Vista Computadora e Impresión: Tabla completa */}
+        {/* Vista escritorio e impresión: tabla limpia */}
         <div className="hidden sm:block print-only overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="bg-[#DCECE1] border-b-2 border-[#194534] text-[#194534]">
+              <tr className="bg-[#F8FAFC] border-b border-[#E4E7EC] text-[#475569]">
                 {reportData.columns.map((col) => (
-                  <th key={col} className="px-3 py-2.5 font-bold whitespace-nowrap">
+                  <th key={col} className="px-3.5 py-3 font-semibold whitespace-nowrap">
                     {col}
                   </th>
                 ))}
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#CFDCD3]">
+            <tbody className="divide-y divide-[#EDF0F4]">
               {reportData.rows.length === 0 ? (
                 <tr>
                   <td
                     colSpan={Math.max(1, reportData.columns.length)}
-                    className="px-4 py-8 text-center font-semibold text-[#3D4C44]"
+                    className="px-4 py-10 text-center font-medium text-[#64748B]"
                   >
                     No hay datos disponibles para este reporte con los filtros actuales.
                   </td>
@@ -872,14 +950,14 @@ export const ReportesView: React.FC<ReportesViewProps> = ({ view, onSelectAnimal
                     onClick={() => row.animalId && onSelectAnimal(row.animalId)}
                     className={
                       row.animalId
-                        ? 'hover:bg-[#E6F1EA]/55 cursor-pointer transition-colors'
+                        ? 'hover:bg-[#F8FAFC] cursor-pointer transition-colors'
                         : ''
                     }
                   >
                     {row.cells.map((cell, idx) => (
                       <td
                         key={idx}
-                        className={`px-3 py-2.5 align-top ${getCellStyle(cell, idx)} ${
+                        className={`px-3.5 py-3 align-top ${getCellStyle(cell, idx)} ${
                           idx < 3 ? 'whitespace-nowrap' : ''
                         }`}
                       >

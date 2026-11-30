@@ -284,6 +284,7 @@ export interface RegistroUnificado {
   sexo?: Sexo;
   estadoAnimal?: EstadoGanado;
   fecha: string; // YYYY-MM-DD
+  timestamp: string; // ISO creación/actualización para desempatar registros del mismo día
   tipo: TipoRegistro;
   detalle: string;
   observacion: string;
@@ -300,7 +301,6 @@ export interface RegistrosFilters {
   sexo: 'todos' | Sexo;
   estado: 'todos' | EstadoGanado;
   soloConObservaciones: boolean;
-  sortBy: 'recientes' | 'antiguos' | 'caravana_asc' | 'caravana_desc';
 }
 
 export const DEFAULT_REGISTROS_FILTERS: RegistrosFilters = {
@@ -311,7 +311,6 @@ export const DEFAULT_REGISTROS_FILTERS: RegistrosFilters = {
   sexo: 'todos',
   estado: 'todos',
   soloConObservaciones: false,
-  sortBy: 'recientes',
 };
 
 export type ReportType =

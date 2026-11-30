@@ -1,8 +1,9 @@
 // Modal de confirmación personalizado (reemplaza completamente window.confirm y window.alert)
 
 import React from 'react';
-import { AlertTriangle, X } from 'lucide-react';
+import { AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
+import { ModalShell, UI_BTN_DANGER, UI_BTN_PRIMARY, UI_BTN_SECONDARY } from './ui';
 
 interface ConfirmModalProps {
   open: boolean;
@@ -33,82 +34,46 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
 
   if (!open) return null;
 
-  const confirmStyle =
+  const confirmClass =
     variant === 'danger'
-      ? 'bg-[#B91C1C] hover:bg-[#991B1B] text-white'
+      ? UI_BTN_DANGER
       : variant === 'warning'
-        ? 'bg-[#A66B20] hover:bg-[#8A5618] text-white'
-        : 'bg-[#194534] hover:bg-[#123326] text-white';
-
-  const headerStyle =
-    variant === 'danger'
-      ? 'bg-[#FEF2F2] border-b border-[#F2B8B8]'
-      : variant === 'warning'
-        ? 'bg-[#FBF2E4] border-b border-[#E7C999]'
-        : 'bg-[#E6F1EA] border-b border-[#C3D1C7]';
-
-  const titleStyle =
-    variant === 'danger'
-      ? 'text-[#B91C1C]'
-      : variant === 'warning'
-        ? 'text-[#A66B20]'
-        : 'text-[#194534]';
+        ? 'min-h-[44px] px-5 py-2 rounded-xl bg-[#C26A0A] hover:bg-[#9E5608] text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-55 whitespace-nowrap'
+        : UI_BTN_PRIMARY;
 
   return (
-    <div
-      className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4 overscroll-contain"
-      onClick={() => !loading && onCancel()}
+    <ModalShell
+      open={open}
+      title={title}
+      icon={variant === 'default' ? CheckCircle2 : AlertTriangle}
+      iconTone={variant === 'danger' ? 'red' : variant === 'warning' ? 'amber' : 'green'}
+      maxWidthClass="sm:max-w-md"
+      disabledClose={loading}
+      onClose={onCancel}
     >
-      <div
-        className="w-full max-w-md bg-white rounded-lg border border-[#BDD0C4] max-h-[90dvh] flex flex-col overflow-hidden"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className={`shrink-0 px-4 py-3 flex items-center justify-between gap-2 ${headerStyle}`}>
-          <div className="flex items-center gap-2 min-w-0">
-            {variant !== 'default' && (
-              <AlertTriangle
-                className={`w-4 h-4 shrink-0 ${
-                  variant === 'danger' ? 'text-[#B91C1C]' : 'text-[#A66B20]'
-                }`}
-              />
-            )}
-            <h3 className={`text-sm font-bold truncate ${titleStyle}`}>{title}</h3>
-          </div>
-          <button
-            type="button"
-            disabled={loading}
-            onClick={onCancel}
-            className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-md text-[#1E2B24] hover:bg-black/5"
-            aria-label="Cerrar"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 space-y-3">
-          <p className="text-sm text-[#1E2B24] leading-relaxed">{message}</p>
-          {details}
-        </div>
-
-        <div className="shrink-0 px-4 py-3 bg-[#EEF4F0] border-t border-[#C3D1C7] flex items-center justify-end gap-2.5">
-          <button
-            type="button"
-            disabled={loading}
-            onClick={onCancel}
-            className="min-h-[42px] px-4 py-2 text-xs font-semibold text-[#1E2B24] bg-white border border-[#8FA598] rounded-md hover:bg-[#E6F1EA] whitespace-nowrap"
-          >
-            {cancelLabel}
-          </button>
-          <button
-            type="button"
-            disabled={loading}
-            onClick={onConfirm}
-            className={`min-h-[42px] px-4 py-2 text-xs font-bold rounded-md transition-colors whitespace-nowrap disabled:opacity-60 ${confirmStyle}`}
-          >
-            {loading ? 'Procesando...' : confirmLabel}
-          </button>
-        </div>
+      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 space-y-3">
+        <p className="text-sm text-[#334155] leading-relaxed">{message}</p>
+        {details}
       </div>
-    </div>
+
+      <div className="shrink-0 px-4 py-3.5 bg-white border-t border-[#EDF0F4] pb-safe flex items-center justify-end gap-2.5">
+        <button
+          type="button"
+          disabled={loading}
+          onClick={onCancel}
+          className={UI_BTN_SECONDARY}
+        >
+          {cancelLabel}
+        </button>
+        <button
+          type="button"
+          disabled={loading}
+          onClick={onConfirm}
+          className={confirmClass}
+        >
+          {loading ? 'Procesando...' : confirmLabel}
+        </button>
+      </div>
+    </ModalShell>
   );
 };

@@ -7,8 +7,8 @@ import {
   ChevronRight,
   Edit3,
   GitFork,
-  Info,
   MessageSquare,
+  Pencil,
   Plus,
   Scale,
   Trash2,
@@ -23,6 +23,16 @@ import type {
 } from '../types/domain';
 import { BovineIcon } from '../components/BovineIcon';
 import { ConfirmModal } from '../components/ConfirmModal';
+import {
+  IconBox,
+  UI_BTN_DANGER_SOFT,
+  UI_BTN_PRIMARY,
+  UI_BTN_SECONDARY,
+  UI_CARD,
+  UI_DIVIDER_LIST,
+  UI_INPUT_BASE,
+  UI_LABEL,
+} from '../components/ui';
 import { VoiceTextField } from '../components/VoiceTextField';
 import { WeightChart } from '../components/WeightChart';
 import {
@@ -31,7 +41,7 @@ import {
   updateMovimientoLocally,
 } from '../hooks/useGanaderiaData';
 import { syncEngine } from '../services/syncEngine';
-import { formatAge, formatDateDisplay, getTodayLaPaz, isValidYmd } from '../utils/dates';
+import { formatAge, formatDateDisplay, isValidYmd } from '../utils/dates';
 import {
   formatDailyGain,
   formatInteger,
@@ -66,7 +76,6 @@ export const AnimalDetailView: React.FC<AnimalDetailViewProps> = ({
 
   const [showEditModal, setShowEditModal] = useState(false);
 
-  // Estados para modales independientes
   const [weighingModalOpen, setWeighingModalOpen] = useState(false);
   const [selectedPesajeForEdit, setSelectedPesajeForEdit] = useState<Pesaje | null>(null);
   const [deletePesajeTarget, setDeletePesajeTarget] = useState<Pesaje | null>(null);
@@ -77,13 +86,11 @@ export const AnimalDetailView: React.FC<AnimalDetailViewProps> = ({
 
   const [statusModalOpen, setStatusModalOpen] = useState(false);
 
-  // Estado edición Movimiento
   const [editingMov, setEditingMov] = useState<Movimiento | null>(null);
   const [movFecha, setMovFecha] = useState('');
   const [movObs, setMovObs] = useState('');
   const [movError, setMovError] = useState<string | null>(null);
 
-  // Estado eliminación animal con LINKS del backend
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [deleteLoading, setDeleteLoading] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -130,15 +137,11 @@ export const AnimalDetailView: React.FC<AnimalDetailViewProps> = ({
   if (!animal || !family) {
     return (
       <div className="space-y-3">
-        <button
-          type="button"
-          onClick={onBack}
-          className="inline-flex items-center gap-1.5 text-xs font-bold text-[#194534] hover:underline min-h-[38px]"
-        >
+        <button type="button" onClick={onBack} className={UI_BTN_SECONDARY}>
           <ArrowLeft className="w-4 h-4" />
           Volver
         </button>
-        <div className="p-6 text-center border border-[#BDD0C4] rounded-lg bg-white text-sm font-semibold text-[#3D4C44]">
+        <div className={`${UI_CARD} p-8 text-center text-sm font-medium text-[#64748B]`}>
           No se encontró la ficha solicitada.
         </div>
       </div>
@@ -152,44 +155,22 @@ export const AnimalDetailView: React.FC<AnimalDetailViewProps> = ({
 
   const diffColor =
     weightSummary.diferenciaKg === null
-      ? 'text-[#111815]'
+      ? 'text-[#0F172A]'
       : weightSummary.diferenciaKg > 0
-        ? 'text-[#268344]'
+        ? 'text-[#1F7A38]'
         : weightSummary.diferenciaKg < 0
-          ? 'text-[#B91C1C]'
-          : 'text-[#111815]';
+          ? 'text-[#C81E1E]'
+          : 'text-[#0F172A]';
 
   const gainColor =
     weightSummary.gananciaDiariaKg === null
-      ? 'text-[#111815]'
+      ? 'text-[#0F172A]'
       : weightSummary.gananciaDiariaKg > 0
-        ? 'text-[#268344]'
+        ? 'text-[#1F7A38]'
         : weightSummary.gananciaDiariaKg < 0
-          ? 'text-[#B91C1C]'
-          : 'text-[#111815]';
+          ? 'text-[#C81E1E]'
+          : 'text-[#0F172A]';
 
-  // --- Handlers Pesajes y Observaciones (Modales independientes) ---
-  const openNewPesaje = () => {
-    setSelectedPesajeForEdit(null);
-    setWeighingModalOpen(true);
-  };
-
-  const openEditPesaje = (p: Pesaje) => {
-    setSelectedPesajeForEdit(p);
-    setWeighingModalOpen(true);
-  };
-
-  const openNewObs = () => {
-    setSelectedObsForEdit(null);
-    setObservationModalOpen(true);
-  };
-
-  const openEditObs = (o: Observacion) => {
-    setSelectedObsForEdit(o);
-    setObservationModalOpen(true);
-  };
-
-  // --- Handler Edición Movimiento ---
   const openEditMov = (m: Movimiento) => {
     setEditingMov(m);
     setMovFecha(m.fecha);
@@ -213,7 +194,6 @@ export const AnimalDetailView: React.FC<AnimalDetailViewProps> = ({
     setEditingMov(null);
   };
 
-  // --- Handler Eliminación definitiva (online + LINKS) ---
   const handleStartDelete = async () => {
     setDeleteLoading(true);
     setDeleteError(null);
@@ -263,17 +243,27 @@ export const AnimalDetailView: React.FC<AnimalDetailViewProps> = ({
     }
   };
 
-  const renderRelatedLink = (rel: Ganado) => {
+  // Requisito 6: Relaciones familiares compactas con filas limpias y sin grandes cajas grises
+  const renderFamilyRow = (label: string, rel: Ganado | null, emptyText: string) => {
+    if (!rel) {
+      return (
+        <div className="py-2.5 px-3 flex items-center justify-between text-xs font-medium text-[#64748B]">
+          <span>{label}</span>
+          <span className="font-semibold text-[#475569]">{emptyText}</span>
+        </div>
+      );
+    }
+
     const relSexo = getSexoStyle(rel.sexo);
     const relEstado = getEstadoStyle(rel.estado);
+
     return (
       <button
-        key={rel.id}
         type="button"
         onClick={() => onSelectAnimal(rel.id)}
-        className="w-full min-h-[46px] px-2.5 py-2 rounded-md border border-[#BDD0C4] bg-white hover:border-[#194534] hover:bg-[#E6F1EA]/50 flex items-center justify-between gap-2 text-left transition-colors"
+        className="w-full py-2.5 px-3 hover:bg-[#F8FAFC] flex items-center justify-between gap-2 text-left transition-colors"
       >
-        <div className="flex items-center gap-2 min-w-0">
+        <div className="flex items-center gap-2.5 min-w-0">
           <BovineIcon
             sexo={rel.sexo}
             estado={rel.estado}
@@ -281,41 +271,44 @@ export const AnimalDetailView: React.FC<AnimalDetailViewProps> = ({
             size="sm"
           />
           <div className="min-w-0">
-            <div className="text-xs font-bold text-[#111815] flex items-center gap-1.5">
+            <div className="text-xs font-bold text-[#0F172A] flex items-center gap-1.5">
               <span className="font-data">#{rel.caravana}</span>
               <span className={relSexo.textClass}>· {rel.sexo}</span>
             </div>
-            <div className="text-[11px] font-semibold text-[#3D4C44] truncate">
+            <div className="text-[11px] font-semibold text-[#64748B] truncate">
               <span className={relEstado.textClass}>{rel.estado}</span> ·{' '}
               {formatAge(rel.fechaNacimiento)}
             </div>
           </div>
         </div>
-        <ChevronRight className="w-4 h-4 text-[#3D4C44] shrink-0" />
+        <div className="flex items-center gap-1.5 text-xs font-semibold text-[#64748B]">
+          <span>{label}</span>
+          <ChevronRight className="w-4 h-4 text-[#94A3B8]" />
+        </div>
       </button>
     );
   };
 
   return (
     <div className="space-y-4">
-      {/* Barra superior de ficha */}
+      {/* Barra superior */}
       <div className="flex items-center justify-between gap-2">
         <button
           type="button"
           onClick={onBack}
-          className="min-h-[40px] px-3 rounded-md border border-[#BDD0C4] bg-white hover:bg-[#E6F1EA] inline-flex items-center gap-1.5 text-xs font-bold text-[#194534] transition-colors"
+          className="min-h-[40px] px-3.5 rounded-xl border border-[#E4E7EC] bg-white hover:bg-[#F8FAFC] inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-[#1E293B] transition-colors"
         >
-          <ArrowLeft className="w-4 h-4" />
-          Volver al listado
+          <ArrowLeft className="w-4 h-4 text-[#475569]" />
+          Volver
         </button>
 
         <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={() => setShowEditModal(true)}
-            className="min-h-[40px] px-3.5 py-1.5 rounded-md bg-[#194534] hover:bg-[#123326] text-xs font-bold text-white inline-flex items-center gap-1.5 transition-colors"
+            className="min-h-[40px] px-3.5 rounded-xl bg-[#1F7A38] hover:bg-[#17602B] text-xs sm:text-sm font-bold text-white inline-flex items-center gap-1.5 transition-colors"
           >
-            <Edit3 className="w-3.5 h-3.5" />
+            <Edit3 className="w-4 h-4" />
             Editar
           </button>
           <button
@@ -324,37 +317,17 @@ export const AnimalDetailView: React.FC<AnimalDetailViewProps> = ({
               setDeleteError(null);
               setDeleteConfirmOpen(true);
             }}
-            className="min-h-[40px] px-3 py-1.5 rounded-md border border-[#F2B8B8] bg-[#FEF2F2] hover:bg-[#B91C1C] text-xs font-bold text-[#B91C1C] hover:text-white inline-flex items-center gap-1.5 transition-colors"
+            className={`${UI_BTN_DANGER_SOFT} min-h-[40px] px-3 text-xs sm:text-sm`}
             aria-label="Eliminar animal"
           >
-            <Trash2 className="w-3.5 h-3.5" />
+            <Trash2 className="w-4 h-4" />
             <span className="hidden sm:inline">Eliminar</span>
           </button>
         </div>
       </div>
 
       {/* 1. INFORMACIÓN GENERAL */}
-      <section className="border border-[#BDD0C4] rounded-lg bg-white overflow-hidden">
-        <div className="px-3.5 py-2.5 bg-[#E6F1EA] border-b border-[#C3D1C7] flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Info className="w-4 h-4 text-[#194534] shrink-0" />
-            <h2 className="text-sm font-bold text-[#194534]">Información general</h2>
-          </div>
-          <div className="flex items-center gap-2">
-            {animal._pending && (
-              <span className="text-xs font-bold text-[#A66B20]">Pendiente de sincronizar</span>
-            )}
-            <button
-              type="button"
-              onClick={() => setStatusModalOpen(true)}
-              className="min-h-[34px] px-3 py-1 rounded-md bg-[#194534] hover:bg-[#123326] text-white text-xs font-bold inline-flex items-center gap-1 transition-colors"
-            >
-              <Activity className="w-3.5 h-3.5" />
-              Cambiar estado
-            </button>
-          </div>
-        </div>
-
+      <section className={UI_CARD}>
         <div className="p-3.5 sm:p-4 flex items-start gap-3.5">
           <BovineIcon
             sexo={animal.sexo}
@@ -362,68 +335,122 @@ export const AnimalDetailView: React.FC<AnimalDetailViewProps> = ({
             fechaNacimiento={animal.fechaNacimiento}
             size="lg"
           />
-          <div className="min-w-0 flex-1 space-y-1.5">
-            <div className="flex items-center flex-wrap gap-x-2.5 gap-y-1">
-              <h1 className="text-2xl sm:text-3xl font-bold font-data text-[#111815] leading-none">
+
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <h1 className="text-2xl sm:text-3xl font-bold font-data text-[#0F172A] leading-none">
                 #{animal.caravana}
               </h1>
-              <span
-                className={`inline-flex items-center gap-1 text-sm font-bold ${estadoStyle.textClass}`}
-              >
-                <EstadoIcon className="w-4 h-4 shrink-0 stroke-[2.25]" />
-                {animal.estado}
-              </span>
+              {animal._pending && (
+                <span className="text-xs font-semibold text-[#C26A0A]">
+                  Pendiente de sincronizar
+                </span>
+              )}
             </div>
 
-            <div className="text-xs sm:text-sm font-semibold text-[#2B3932] flex items-center flex-wrap gap-x-2 gap-y-1">
-              <span className={`inline-flex items-center gap-1 font-bold ${sexoStyle.textClass}`}>
-                <SexoIcon className="w-3.5 h-3.5 shrink-0 stroke-[2.25]" />
+            <div className="flex items-center flex-wrap gap-x-4 gap-y-1 pt-0.5">
+              <span
+                className={`inline-flex items-center gap-1.5 text-sm font-bold ${sexoStyle.textClass}`}
+              >
+                <SexoIcon className="w-4 h-4 shrink-0 stroke-[2.2]" />
                 {animal.sexo}
               </span>
-              <span className="text-[#617268]" aria-hidden="true">
-                ·
-              </span>
-              <span>Edad: {formatAge(animal.fechaNacimiento)}</span>
-              <span className="text-[#617268]" aria-hidden="true">
-                ·
-              </span>
-              <span>
-                Nac.:{' '}
-                <span className="font-data text-[#111815]">
-                  {formatDateDisplay(animal.fechaNacimiento)}
-                </span>
-                {animal.fechaAproximada ? ' (aprox.)' : ''}
-              </span>
-            </div>
-
-            <div className="text-xs font-medium text-[#3D4C44] flex items-center flex-wrap gap-x-2 gap-y-1">
-              <span>
-                Procedencia: <strong className="text-[#111815]">{animal.procedencia}</strong>
-              </span>
-              <span className="text-[#617268]" aria-hidden="true">
-                ·
-              </span>
-              <span>
-                Ingreso:{' '}
-                <strong className="font-data text-[#111815]">
-                  {formatDateDisplay(animal.fechaIngreso)}
-                </strong>
+              <span
+                className={`inline-flex items-center gap-1.5 text-sm font-bold ${estadoStyle.textClass}`}
+              >
+                <EstadoIcon className="w-4 h-4 shrink-0 stroke-[2.2]" />
+                {animal.estado}
               </span>
             </div>
           </div>
         </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 border-t border-[#EDF0F4] divide-y sm:divide-y-0 divide-x divide-[#EDF0F4]">
+          <div className="px-3.5 py-2.5">
+            <div className="text-[11px] font-medium text-[#64748B]">Edad</div>
+            <div className="text-xs sm:text-sm font-semibold text-[#0F172A] mt-0.5">
+              {formatAge(animal.fechaNacimiento)}
+            </div>
+          </div>
+          <div className="px-3.5 py-2.5">
+            <div className="text-[11px] font-medium text-[#64748B]">Nacimiento</div>
+            <div className="text-xs sm:text-sm font-data font-semibold text-[#0F172A] mt-0.5">
+              {formatDateDisplay(animal.fechaNacimiento)}
+              {animal.fechaAproximada ? (
+                <span className="font-sans text-[11px] font-normal text-[#64748B]"> aprox.</span>
+              ) : null}
+            </div>
+          </div>
+          <div className="px-3.5 py-2.5">
+            <div className="text-[11px] font-medium text-[#64748B]">Procedencia</div>
+            <div className="text-xs sm:text-sm font-semibold text-[#0F172A] mt-0.5">
+              {animal.procedencia}
+            </div>
+          </div>
+          <div className="px-3.5 py-2.5">
+            <div className="text-[11px] font-medium text-[#64748B]">Ingreso</div>
+            <div className="text-xs sm:text-sm font-data font-semibold text-[#0F172A] mt-0.5">
+              {formatDateDisplay(animal.fechaIngreso)}
+            </div>
+          </div>
+        </div>
+
+        {/* Botones de acciones con iconos claros (+ / lápiz) centrados encima del texto, mismo tamaño, sin recorte en 320 px */}
+        <div className="p-2.5 sm:p-3 bg-[#F8FAFC] border-t border-[#EDF0F4] grid grid-cols-3 gap-2 sm:gap-2.5">
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedPesajeForEdit(null);
+              setWeighingModalOpen(true);
+            }}
+            className="min-h-[58px] px-1 sm:px-2 py-2 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-[11px] sm:text-xs font-bold flex flex-col items-center justify-center gap-1 transition-colors text-center"
+          >
+            <span className="inline-flex items-center justify-center gap-0.5" aria-hidden="true">
+              <Scale className="w-4 h-4 shrink-0" />
+              <Plus className="w-3 h-3 shrink-0 stroke-[2.8]" />
+            </span>
+            <span className="leading-tight whitespace-nowrap">Pesaje</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedObsForEdit(null);
+              setObservationModalOpen(true);
+            }}
+            className="min-h-[58px] px-1 sm:px-2 py-2 rounded-xl bg-[#FEF2F2] hover:bg-[#FEE2E2] border border-[#FECACA] text-[#C81E1E] text-[11px] sm:text-xs font-bold flex flex-col items-center justify-center gap-1 transition-colors text-center"
+          >
+            <span className="inline-flex items-center justify-center gap-0.5" aria-hidden="true">
+              <MessageSquare className="w-4 h-4 shrink-0" />
+              <Plus className="w-3 h-3 shrink-0 stroke-[2.8]" />
+            </span>
+            <span className="leading-tight whitespace-nowrap">Observación</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setStatusModalOpen(true)}
+            className="min-h-[58px] px-1 sm:px-2 py-2 rounded-xl bg-[#F5F3FF] hover:bg-[#EDE9FE] border border-[#DDD6FE] text-[#7C3AED] text-[11px] sm:text-xs font-bold flex flex-col items-center justify-center gap-1 transition-colors text-center"
+          >
+            <span className="inline-flex items-center justify-center gap-0.5" aria-hidden="true">
+              <Activity className="w-4 h-4 shrink-0" />
+              <Pencil className="w-3 h-3 shrink-0 stroke-[2.3]" />
+            </span>
+            <span className="leading-tight whitespace-nowrap">Estado</span>
+          </button>
+        </div>
       </section>
 
-      {/* Layout en 2 columnas en escritorio; en móvil mantiene el orden estricto 2->3->4->5 */}
+      {/* Orden estricto: 2. Pesajes -> 3. Observaciones -> 4. Movimientos -> 5. Relaciones familiares */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
         {/* COLUMNA 1: 2. PESAJES y 3. OBSERVACIONES */}
         <div className="space-y-4">
           {/* 2. PESAJES */}
-          <section className="border border-[#BDD0C4] rounded-lg bg-white overflow-hidden">
-            <div className="px-3.5 py-2.5 bg-[#E6F1EA] border-b border-[#C3D1C7] flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Scale className="w-4 h-4 text-[#194534] shrink-0" />
-                <h2 className="text-sm font-bold text-[#194534]">
+          <section className={UI_CARD}>
+            <div className="px-4 py-3.5 border-b border-[#EDF0F4] flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <IconBox icon={Scale} tone="blue" size="sm" />
+                <h2 className="text-[15px] font-bold text-[#0F172A] truncate">
                   Pesajes ({formatInteger(weightSummary.sortedDesc.length)})
                 </h2>
               </div>
@@ -433,81 +460,84 @@ export const AnimalDetailView: React.FC<AnimalDetailViewProps> = ({
                   setSelectedPesajeForEdit(null);
                   setWeighingModalOpen(true);
                 }}
-                className="min-h-[36px] px-3 py-1 rounded-md bg-[#194534] hover:bg-[#123326] text-white text-xs font-bold inline-flex items-center gap-1 transition-colors"
+                className="min-h-[38px] px-3 rounded-xl bg-[#EFF6FF] hover:bg-[#DBEAFE] border border-[#DBEAFE] text-[#2563EB] text-xs font-bold inline-flex items-center gap-1 transition-colors shrink-0"
               >
                 <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
-                Agregar pesaje
+                Agregar
               </button>
             </div>
 
-            <div className="p-3.5 space-y-3">
-              {/* Indicadores de peso resaltados con verde positivo / rojo negativo */}
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">
-                <div className="p-2.5 rounded-md bg-[#E6F1EA] border border-[#9AB5A4]">
-                  <div className="text-[11px] font-bold text-[#194534]">Último</div>
-                  <div className="font-data text-sm sm:text-base font-bold text-[#194534] mt-0.5">
-                    {formatWeight(weightSummary.ultimo?.peso)}
-                  </div>
+            <div className="p-4 space-y-3.5">
+              {weightSummary.sortedDesc.length === 0 ? (
+                <div className="py-6 text-center text-xs font-medium text-[#64748B] bg-[#F8FAFC] rounded-xl border border-[#E4E7EC]">
+                  Todavía no hay pesajes registrados para este animal.
                 </div>
-                <div className="p-2.5 rounded-md bg-[#F4F7F5] border border-[#C3D1C7]">
-                  <div className="text-[11px] font-semibold text-[#3D4C44]">Anterior</div>
-                  <div className="font-data text-sm sm:text-base font-bold text-[#111815] mt-0.5">
-                    {formatWeight(weightSummary.anterior?.peso)}
+              ) : (
+                <>
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">
+                    <div className="p-2.5 rounded-xl bg-[#EDF8F0] border border-[#D5EEDB]">
+                      <div className="text-[11px] font-medium text-[#1F7A38]">Último</div>
+                      <div className="font-data text-sm sm:text-[15px] font-bold text-[#1F7A38] mt-0.5">
+                        {formatWeight(weightSummary.ultimo?.peso)}
+                      </div>
+                    </div>
+                    <div className="p-2.5 rounded-xl bg-[#F8FAFC] border border-[#E4E7EC]">
+                      <div className="text-[11px] font-medium text-[#64748B]">Anterior</div>
+                      <div className="font-data text-sm sm:text-[15px] font-bold text-[#0F172A] mt-0.5">
+                        {formatWeight(weightSummary.anterior?.peso)}
+                      </div>
+                    </div>
+                    <div className="p-2.5 rounded-xl bg-[#F8FAFC] border border-[#E4E7EC]">
+                      <div className="text-[11px] font-medium text-[#64748B]">Diferencia</div>
+                      <div className={`font-data text-sm sm:text-[15px] font-bold mt-0.5 ${diffColor}`}>
+                        {formatSignedWeight(weightSummary.diferenciaKg)}
+                      </div>
+                    </div>
+                    <div className="p-2.5 rounded-xl bg-[#F8FAFC] border border-[#E4E7EC]">
+                      <div className="text-[11px] font-medium text-[#64748B]">Días</div>
+                      <div className="font-data text-sm sm:text-[15px] font-bold text-[#0F172A] mt-0.5">
+                        {weightSummary.diasTranscurridos !== null
+                          ? formatInteger(weightSummary.diasTranscurridos)
+                          : '—'}
+                      </div>
+                    </div>
+                    <div className="col-span-2 sm:col-span-1 p-2.5 rounded-xl bg-[#F8FAFC] border border-[#E4E7EC]">
+                      <div className="text-[11px] font-medium text-[#64748B]">Gan./día</div>
+                      <div className={`font-data text-sm sm:text-[15px] font-bold mt-0.5 ${gainColor}`}>
+                        {formatDailyGain(weightSummary.gananciaDiariaKg)}
+                      </div>
+                    </div>
                   </div>
-                </div>
-                <div className="p-2.5 rounded-md bg-[#F4F7F5] border border-[#C3D1C7]">
-                  <div className="text-[11px] font-semibold text-[#3D4C44]">Diferencia</div>
-                  <div className={`font-data text-sm sm:text-base font-bold mt-0.5 ${diffColor}`}>
-                    {formatSignedWeight(weightSummary.diferenciaKg)}
-                  </div>
-                </div>
-                <div className="p-2.5 rounded-md bg-[#F4F7F5] border border-[#C3D1C7]">
-                  <div className="text-[11px] font-semibold text-[#3D4C44]">Días</div>
-                  <div className="font-data text-sm sm:text-base font-bold text-[#111815] mt-0.5">
-                    {weightSummary.diasTranscurridos !== null
-                      ? formatInteger(weightSummary.diasTranscurridos)
-                      : '—'}
-                  </div>
-                </div>
-                <div className="col-span-2 sm:col-span-1 p-2.5 rounded-md bg-[#F4F7F5] border border-[#C3D1C7]">
-                  <div className="text-[11px] font-semibold text-[#3D4C44]">Ganancia/día</div>
-                  <div className={`font-data text-sm sm:text-base font-bold mt-0.5 ${gainColor}`}>
-                    {formatDailyGain(weightSummary.gananciaDiariaKg)}
-                  </div>
-                </div>
-              </div>
 
-              {/* Gráfico de evolución */}
-              {weightSummary.sortedAsc.length >= 2 && (
-                <WeightChart pesajesAsc={weightSummary.sortedAsc} />
+                  {weightSummary.sortedAsc.length >= 2 && (
+                    <WeightChart pesajesAsc={weightSummary.sortedAsc} />
+                  )}
+                </>
               )}
 
-              {/* Historial completo de pesajes */}
-              <div className="divide-y divide-[#CFDCD3] border-t border-[#C3D1C7]">
-                {weightSummary.sortedDesc.length === 0 ? (
-                  <p className="py-3 text-xs font-medium text-[#3D4C44]">
-                    Sin pesajes registrados.
-                  </p>
-                ) : (
-                  weightSummary.sortedDesc.map((p) => (
+              {weightSummary.sortedDesc.length > 0 && (
+                <div className={`${UI_DIVIDER_LIST} border-t border-[#EDF0F4]`}>
+                  {weightSummary.sortedDesc.map((p) => (
                     <div
                       key={p.id}
-                      className="py-2.5 flex items-center justify-between gap-2 text-xs"
+                      className="py-3 flex items-center justify-between gap-2 text-xs"
                     >
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2.5 flex-wrap">
-                          <span className="font-data font-semibold text-[#3D4C44]">
-                            {formatDateDisplay(p.fecha)}
-                          </span>
-                          <span className="font-data text-sm font-bold text-[#111815]">
+                        <div className="flex items-baseline gap-2.5 flex-wrap">
+                          <span className="font-data text-sm font-bold text-[#0F172A]">
                             {formatWeight(p.peso)}
                           </span>
+                          <span className="font-data font-medium text-[#64748B]">
+                            {formatDateDisplay(p.fecha)}
+                          </span>
                           {p._pending && (
-                            <span className="text-[11px] font-bold text-[#A66B20]">Pendiente</span>
+                            <span className="text-[11px] font-semibold text-[#C26A0A]">
+                              Pendiente
+                            </span>
                           )}
                         </div>
                         {p.observacion && (
-                          <div className="text-[#B91C1C] font-semibold mt-0.5 break-words">
+                          <div className="text-[#C81E1E] font-medium mt-0.5 break-words">
                             {p.observacion}
                           </div>
                         )}
@@ -521,34 +551,34 @@ export const AnimalDetailView: React.FC<AnimalDetailViewProps> = ({
                               setSelectedPesajeForEdit(p);
                               setWeighingModalOpen(true);
                             }}
-                            className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-md hover:bg-[#E6F1EA] text-[#194534]"
+                            className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-xl hover:bg-[#EDF8F0] text-[#475569] hover:text-[#1F7A38] transition-colors"
                             aria-label="Editar pesaje"
                           >
-                            <Edit3 className="w-3.5 h-3.5" />
+                            <Edit3 className="w-4 h-4" />
                           </button>
                           <button
                             type="button"
                             onClick={() => setDeletePesajeTarget(p)}
-                            className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-md hover:bg-[#FEF2F2] text-[#B91C1C]"
+                            className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-xl hover:bg-[#FEF2F2] text-[#64748B] hover:text-[#C81E1E] transition-colors"
                             aria-label="Eliminar pesaje"
                           >
-                            <Trash2 className="w-3.5 h-3.5" />
+                            <Trash2 className="w-4 h-4" />
                           </button>
                         </div>
                       )}
                     </div>
-                  ))
-                )}
-              </div>
+                  ))}
+                </div>
+              )}
             </div>
           </section>
 
           {/* 3. OBSERVACIONES */}
-          <section className="border border-[#BDD0C4] rounded-lg bg-white overflow-hidden">
-            <div className="px-3.5 py-2.5 bg-[#E6F1EA] border-b border-[#C3D1C7] flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <MessageSquare className="w-4 h-4 text-[#B91C1C] shrink-0" />
-                <h2 className="text-sm font-bold text-[#194534]">
+          <section className={UI_CARD}>
+            <div className="px-4 py-3.5 border-b border-[#EDF0F4] flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <IconBox icon={MessageSquare} tone="red" size="sm" />
+                <h2 className="text-[15px] font-bold text-[#0F172A] truncate">
                   Observaciones ({formatInteger(animalObs.length)})
                 </h2>
               </div>
@@ -558,36 +588,37 @@ export const AnimalDetailView: React.FC<AnimalDetailViewProps> = ({
                   setSelectedObsForEdit(null);
                   setObservationModalOpen(true);
                 }}
-                className="min-h-[36px] px-3.5 py-1 rounded-md bg-[#194534] hover:bg-[#123326] text-white text-xs font-bold inline-flex items-center gap-1 transition-colors"
+                className="min-h-[38px] px-3 rounded-xl bg-[#FEF2F2] hover:bg-[#FEE2E2] border border-[#FECACA] text-[#C81E1E] text-xs font-bold inline-flex items-center gap-1 transition-colors shrink-0"
               >
                 <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
                 Agregar
               </button>
             </div>
 
-            <div className="p-3.5 space-y-3">
-              <div className="divide-y divide-[#CFDCD3]">
+            <div className="p-4">
+              <div className={UI_DIVIDER_LIST}>
                 {animalObs.length === 0 ? (
-                  <p className="py-2 text-xs font-medium text-[#3D4C44]">
+                  <p className="py-1 text-xs font-medium text-[#64748B]">
                     Sin observaciones registradas.
                   </p>
                 ) : (
                   animalObs.map((o) => (
                     <div
                       key={o.id}
-                      className="py-2.5 first:pt-0 last:pb-0 flex items-start justify-between gap-2.5 text-xs"
+                      className="py-3 first:pt-0 last:pb-0 flex items-start justify-between gap-3 text-xs"
                     >
-                      <span className="font-data font-bold text-[#3D4C44] whitespace-nowrap pt-0.5 shrink-0">
-                        {formatDateDisplay(o.fecha)}
-                      </span>
-                      <div className="flex-1 min-w-0 text-[#B91C1C] font-semibold break-words leading-snug">
-                        {o.texto}
-                        {o._pending && (
-                          <span className="ml-1.5 text-[11px] text-[#A66B20] font-bold">
-                            (Pendiente)
-                          </span>
-                        )}
+                      <div className="min-w-0 flex-1">
+                        <div className="font-data text-[11px] font-semibold text-[#64748B]">
+                          {formatDateDisplay(o.fecha)}
+                          {o._pending && (
+                            <span className="ml-2 font-sans text-[#C26A0A]">Pendiente</span>
+                          )}
+                        </div>
+                        <div className="text-[13px] text-[#C81E1E] font-medium mt-0.5 break-words leading-snug">
+                          {o.texto}
+                        </div>
                       </div>
+
                       {!o._projected && (
                         <div className="flex items-center gap-1 shrink-0">
                           <button
@@ -596,18 +627,18 @@ export const AnimalDetailView: React.FC<AnimalDetailViewProps> = ({
                               setSelectedObsForEdit(o);
                               setObservationModalOpen(true);
                             }}
-                            className="min-h-[32px] min-w-[32px] flex items-center justify-center rounded-md hover:bg-[#E6F1EA] text-[#194534]"
+                            className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-xl hover:bg-[#EDF8F0] text-[#475569] hover:text-[#1F7A38] transition-colors"
                             aria-label="Editar observación"
                           >
-                            <Edit3 className="w-3.5 h-3.5" />
+                            <Edit3 className="w-4 h-4" />
                           </button>
                           <button
                             type="button"
                             onClick={() => setDeleteObsTarget(o)}
-                            className="min-h-[32px] min-w-[32px] flex items-center justify-center rounded-md hover:bg-[#FEF2F2] text-[#B91C1C]"
+                            className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-xl hover:bg-[#FEF2F2] text-[#64748B] hover:text-[#C81E1E] transition-colors"
                             aria-label="Eliminar observación"
                           >
-                            <Trash2 className="w-3.5 h-3.5" />
+                            <Trash2 className="w-4 h-4" />
                           </button>
                         </div>
                       )}
@@ -622,38 +653,40 @@ export const AnimalDetailView: React.FC<AnimalDetailViewProps> = ({
         {/* COLUMNA 2: 4. MOVIMIENTOS y 5. RELACIONES FAMILIARES (AL FINAL) */}
         <div className="space-y-4">
           {/* 4. MOVIMIENTOS */}
-          <section className="border border-[#BDD0C4] rounded-lg bg-white overflow-hidden">
-            <div className="px-3.5 py-2.5 bg-[#E6F1EA] border-b border-[#C3D1C7] flex items-center gap-2">
-              <Activity className="w-4 h-4 text-[#194534] shrink-0" />
-              <h2 className="text-sm font-bold text-[#194534]">
+          <section className={UI_CARD}>
+            <div className="px-4 py-3.5 border-b border-[#EDF0F4] flex items-center gap-2.5">
+              <IconBox icon={Activity} tone="violet" size="sm" />
+              <h2 className="text-[15px] font-bold text-[#0F172A]">
                 Movimientos ({formatInteger(animalMovs.length)})
               </h2>
             </div>
 
-            <div className="p-3.5 space-y-3">
+            <div className="p-4 space-y-3.5">
               {editingMov && (
                 <form
                   onSubmit={handleMovSubmit}
-                  className="p-3 rounded-md border-2 border-[#194534]/40 bg-[#F4F8F5] space-y-2.5"
+                  className="p-3.5 rounded-xl border border-[#D5EEDB] bg-[#F4FBF6] space-y-3"
                 >
-                  <div className="text-xs font-bold text-[#194534]">
-                    Corregir movimiento ({editingMov.tipo})
+                  <div>
+                    <div className="text-xs font-bold text-[#1F7A38]">
+                      Corregir movimiento ({editingMov.tipo})
+                    </div>
+                    <p className="text-xs text-[#64748B] mt-0.5">
+                      Solo se permite editar la fecha y observación del movimiento.
+                    </p>
                   </div>
-                  <p className="text-xs font-medium text-[#3D4C44]">
-                    Solo se permite editar la fecha y observación del movimiento.
-                  </p>
                   {movError && (
-                    <div className="text-xs font-semibold text-[#B91C1C]">{movError}</div>
+                    <div className="text-xs font-semibold text-[#C81E1E]">{movError}</div>
                   )}
                   <div>
-                    <label className="block text-xs font-semibold text-[#1E2B24] mb-1">
-                      Fecha *
+                    <label className={UI_LABEL}>
+                      Fecha <span className="text-[#DC2626]">*</span>
                     </label>
                     <input
                       type="date"
                       value={movFecha}
                       onChange={(e) => setMovFecha(e.target.value)}
-                      className="w-full min-h-[42px] px-2.5 text-sm font-data font-medium text-[#111815] rounded-md border border-[#9FB3A6] bg-white focus:outline-none focus:border-[#194534]"
+                      className={`${UI_INPUT_BASE} font-data border-[#D7DCE3]`}
                     />
                   </div>
                   <VoiceTextField
@@ -666,13 +699,13 @@ export const AnimalDetailView: React.FC<AnimalDetailViewProps> = ({
                     <button
                       type="button"
                       onClick={() => setEditingMov(null)}
-                      className="min-h-[38px] px-3.5 text-xs font-bold text-[#1E2B24] bg-white border border-[#8FA598] rounded-md hover:bg-[#E6F1EA]"
+                      className={`${UI_BTN_SECONDARY} min-h-[40px] text-xs`}
                     >
                       Cancelar
                     </button>
                     <button
                       type="submit"
-                      className="min-h-[38px] px-4 text-xs font-bold text-white bg-[#194534] hover:bg-[#123326] rounded-md"
+                      className={`${UI_BTN_PRIMARY} min-h-[40px] text-xs`}
                     >
                       Guardar
                     </button>
@@ -680,9 +713,9 @@ export const AnimalDetailView: React.FC<AnimalDetailViewProps> = ({
                 </form>
               )}
 
-              <div className="divide-y divide-[#CFDCD3]">
+              <div className={UI_DIVIDER_LIST}>
                 {animalMovs.length === 0 ? (
-                  <p className="py-2 text-xs font-medium text-[#3D4C44]">
+                  <p className="py-1 text-xs font-medium text-[#64748B]">
                     Sin movimientos registrados.
                   </p>
                 ) : (
@@ -694,49 +727,45 @@ export const AnimalDetailView: React.FC<AnimalDetailViewProps> = ({
                           ? 'Muerte'
                           : m.tipo
                     );
-                    const MovIcon = movStyle.Icon;
 
                     return (
                       <div
                         key={m.id}
-                        className="py-2.5 first:pt-0 last:pb-0 flex items-start justify-between gap-2.5 text-xs"
+                        className="py-3 first:pt-0 last:pb-0 flex items-start justify-between gap-2.5 text-xs"
                       >
                         <div className="flex items-start gap-2.5 min-w-0 flex-1">
-                          <span
-                            className={`mt-0.5 w-7 h-7 rounded-md border flex items-center justify-center shrink-0 ${movStyle.bgSoftClass} ${movStyle.borderClass} ${movStyle.textClass}`}
-                          >
-                            <MovIcon className="w-3.5 h-3.5 stroke-[2.25]" />
-                          </span>
+                          <IconBox
+                            icon={movStyle.Icon}
+                            tone={movStyle.tone}
+                            size="xs"
+                            className="mt-0.5"
+                          />
 
                           <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-1.5 flex-wrap">
-                              <span className={`font-bold ${movStyle.textClass}`}>{m.tipo}</span>
-                              <span className="text-[#617268]" aria-hidden="true">
-                                ·
+                            <div className="flex items-baseline justify-between gap-2">
+                              <span className={`font-bold text-[13px] ${movStyle.textClass}`}>
+                                {m.tipo}
                               </span>
-                              <span className="font-data font-semibold text-[#3D4C44]">
+                              <span className="font-data font-medium text-[#64748B] whitespace-nowrap">
                                 {formatDateDisplay(m.fecha)}
                               </span>
-                              {(m.estadoAnterior || m.estadoNuevo) && (
-                                <>
-                                  <span className="text-[#617268]" aria-hidden="true">
-                                    ·
-                                  </span>
-                                  <span className="font-semibold text-[#111815]">
-                                    {m.estadoAnterior
-                                      ? `${m.estadoAnterior} → ${m.estadoNuevo}`
-                                      : m.estadoNuevo}
-                                  </span>
-                                </>
-                              )}
-                              {m._pending && (
-                                <span className="text-[11px] font-bold text-[#A66B20]">
-                                  · Pendiente
-                                </span>
-                              )}
                             </div>
+
+                            {(m.estadoAnterior || m.estadoNuevo) && (
+                              <div className="text-[13px] font-medium text-[#334155] mt-0.5">
+                                {m.estadoAnterior
+                                  ? `${m.estadoAnterior} → ${m.estadoNuevo}`
+                                  : m.estadoNuevo}
+                                {m._pending && (
+                                  <span className="ml-2 text-[11px] font-semibold text-[#C26A0A]">
+                                    Pendiente
+                                  </span>
+                                )}
+                              </div>
+                            )}
+
                             {m.observacion && (
-                              <div className="text-[#B91C1C] font-semibold mt-0.5 break-words">
+                              <div className="text-[#C81E1E] font-medium mt-0.5 break-words">
                                 {m.observacion}
                               </div>
                             )}
@@ -747,10 +776,10 @@ export const AnimalDetailView: React.FC<AnimalDetailViewProps> = ({
                           <button
                             type="button"
                             onClick={() => openEditMov(m)}
-                            className="min-h-[32px] min-w-[32px] flex items-center justify-center rounded-md hover:bg-[#E6F1EA] text-[#194534] shrink-0"
+                            className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-xl hover:bg-[#EDF8F0] text-[#475569] hover:text-[#1F7A38] shrink-0 transition-colors"
                             aria-label="Editar movimiento"
                           >
-                            <Edit3 className="w-3.5 h-3.5" />
+                            <Edit3 className="w-4 h-4" />
                           </button>
                         )}
                       </div>
@@ -761,69 +790,48 @@ export const AnimalDetailView: React.FC<AnimalDetailViewProps> = ({
             </div>
           </section>
 
-          {/* 5. RELACIONES FAMILIARES (siempre al final) */}
-          <section className="border border-[#BDD0C4] rounded-lg bg-white overflow-hidden">
-            <div className="px-3.5 py-2.5 bg-[#E6F1EA] border-b border-[#C3D1C7] flex items-center gap-2">
-              <GitFork className="w-4 h-4 text-[#194534] shrink-0" />
-              <h2 className="text-sm font-bold text-[#194534]">Relaciones familiares</h2>
+          {/* 5. RELACIONES FAMILIARES (siempre al final, con filas compactas y sin cajas grises grandes) */}
+          <section className={UI_CARD}>
+            <div className="px-4 py-3.5 border-b border-[#EDF0F4] flex items-center gap-2.5">
+              <IconBox icon={GitFork} tone="green" size="sm" />
+              <h2 className="text-[15px] font-bold text-[#0F172A]">Relaciones familiares</h2>
             </div>
 
-            <div className="p-3.5 space-y-3">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <div>
-                  <div className="text-xs font-bold text-[#3D4C44] mb-1">Madre</div>
-                  {family.madre ? (
-                    renderRelatedLink(family.madre)
-                  ) : (
-                    <div className="min-h-[44px] px-3 py-2 rounded-md border border-[#C3D1C7] bg-[#F4F7F5] text-xs font-semibold text-[#3D4C44] flex items-center">
-                      Desconocida
-                    </div>
-                  )}
-                </div>
+            <div className={UI_DIVIDER_LIST}>
+              {renderFamilyRow('Madre', family.madre, 'Desconocida')}
+              {renderFamilyRow('Padre', family.padre, 'Sin registrar')}
 
-                <div>
-                  <div className="text-xs font-bold text-[#3D4C44] mb-1">Padre</div>
-                  {family.padre ? (
-                    renderRelatedLink(family.padre)
-                  ) : (
-                    <div className="min-h-[44px] px-3 py-2 rounded-md border border-[#C3D1C7] bg-[#F4F7F5] text-xs font-semibold text-[#3D4C44] flex items-center">
-                      Sin registrar
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              <div>
-                <div className="text-xs font-bold text-[#3D4C44] mb-1.5">
+              <div className="p-3">
+                <div className="text-xs font-semibold text-[#64748B] mb-2">
                   Crías ({formatInteger(family.crias.length)})
                 </div>
                 {family.crias.length === 0 ? (
-                  <p className="text-xs font-medium text-[#3D4C44]">Sin crías registradas.</p>
+                  <p className="text-xs font-medium text-[#64748B]">Sin crías registradas.</p>
                 ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    {family.crias.map(renderRelatedLink)}
+                  <div className={UI_DIVIDER_LIST}>
+                    {family.crias.map((c) => renderFamilyRow('Cría', c, ''))}
                   </div>
                 )}
               </div>
 
               {family.hermanosMadre.length > 0 && (
-                <div>
-                  <div className="text-xs font-bold text-[#3D4C44] mb-1.5">
+                <div className="p-3">
+                  <div className="text-xs font-semibold text-[#64748B] mb-2">
                     Hermanos por madre ({formatInteger(family.hermanosMadre.length)})
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    {family.hermanosMadre.map(renderRelatedLink)}
+                  <div className={UI_DIVIDER_LIST}>
+                    {family.hermanosMadre.map((h) => renderFamilyRow('Hermano/a', h, ''))}
                   </div>
                 </div>
               )}
 
               {family.hermanosPadre.length > 0 && (
-                <div>
-                  <div className="text-xs font-bold text-[#3D4C44] mb-1.5">
+                <div className="p-3">
+                  <div className="text-xs font-semibold text-[#64748B] mb-2">
                     Hermanos por padre ({formatInteger(family.hermanosPadre.length)})
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    {family.hermanosPadre.map(renderRelatedLink)}
+                  <div className={UI_DIVIDER_LIST}>
+                    {family.hermanosPadre.map((h) => renderFamilyRow('Hermano/a', h, ''))}
                   </div>
                 </div>
               )}
@@ -832,7 +840,7 @@ export const AnimalDetailView: React.FC<AnimalDetailViewProps> = ({
         </div>
       </div>
 
-      {/* Modal edición animal */}
+      {/* Modales */}
       {showEditModal && (
         <AnimalFormModal
           open={showEditModal}
@@ -842,8 +850,6 @@ export const AnimalDetailView: React.FC<AnimalDetailViewProps> = ({
           onClose={() => setShowEditModal(false)}
         />
       )}
-
-
 
       <ConfirmModal
         open={Boolean(deletePesajeTarget)}
@@ -879,7 +885,6 @@ export const AnimalDetailView: React.FC<AnimalDetailViewProps> = ({
         onCancel={() => setDeleteObsTarget(null)}
       />
 
-      {/* Paso 1: Solicitud inicial de eliminación (requiere conexión al backend) */}
       <ConfirmModal
         open={deleteConfirmOpen}
         title={`Eliminar animal #${animal.caravana}`}
@@ -887,15 +892,15 @@ export const AnimalDetailView: React.FC<AnimalDetailViewProps> = ({
         loading={deleteLoading}
         message="Esta acción está pensada únicamente para animales registrados por equivocación y requiere conexión con el servidor. Las crías vinculadas no serán eliminadas."
         details={
-          <div className="space-y-2">
-            <div className="p-2.5 rounded-md bg-[#F4F7F5] border border-[#C3D1C7] text-xs font-semibold text-[#1E2B24] grid grid-cols-2 gap-1.5">
+          <div className="space-y-2.5">
+            <div className="p-3 rounded-xl bg-[#F8FAFC] border border-[#E4E7EC] text-xs font-semibold text-[#334155] grid grid-cols-2 gap-2">
               <span>Crías vinculadas: {formatInteger(family.crias.length)}</span>
               <span>Pesajes: {formatInteger(animalPesajes.length)}</span>
               <span>Observaciones: {formatInteger(animalObs.length)}</span>
               <span>Movimientos: {formatInteger(animalMovs.length)}</span>
             </div>
             {deleteError && (
-              <div className="p-2.5 rounded-md bg-[#FEF2F2] border border-[#F2B8B8] text-xs font-semibold text-[#B91C1C]">
+              <div className="p-3 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-xs font-semibold text-[#C81E1E]">
                 {deleteError}
               </div>
             )}
@@ -906,7 +911,6 @@ export const AnimalDetailView: React.FC<AnimalDetailViewProps> = ({
         onCancel={() => setDeleteConfirmOpen(false)}
       />
 
-      {/* Paso 2: Confirmación de vinculaciones LINKS devueltas por Google Apps Script */}
       <ConfirmModal
         open={Boolean(linksRequired)}
         title="Confirmar desvinculación y eliminación"
@@ -918,8 +922,8 @@ export const AnimalDetailView: React.FC<AnimalDetailViewProps> = ({
         }
         details={
           linksRequired && (
-            <div className="space-y-2">
-              <div className="p-2.5 rounded-md bg-[#FEF2F2] border border-[#F2B8B8] text-xs font-semibold text-[#1E2B24] grid grid-cols-2 gap-1.5">
+            <div className="space-y-2.5">
+              <div className="p-3 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-xs font-semibold text-[#334155] grid grid-cols-2 gap-2">
                 <span>
                   Crías:{' '}
                   <strong>
@@ -954,7 +958,7 @@ export const AnimalDetailView: React.FC<AnimalDetailViewProps> = ({
                 </span>
               </div>
               {deleteError && (
-                <div className="p-2 rounded bg-[#FEF2F2] text-xs font-semibold text-[#B91C1C]">
+                <div className="p-2.5 rounded-xl bg-[#FEF2F2] text-xs font-semibold text-[#C81E1E]">
                   {deleteError}
                 </div>
               )}

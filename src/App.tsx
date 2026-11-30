@@ -102,7 +102,7 @@ export default function App() {
 
   if (!hydratedSelection) {
     return (
-      <div className="min-h-screen bg-[#F4F7F5] flex items-center justify-center text-sm font-semibold text-[#194534]">
+      <div className="min-h-screen bg-[#F6F7F9] flex items-center justify-center text-sm font-semibold text-[#1F7A38]">
         Cargando datos locales…
       </div>
     );
@@ -125,6 +125,11 @@ export default function App() {
     );
   }
 
+  const selectedAnimal =
+    selectedAnimalId && view
+      ? view.ganado.find((a) => a.id === selectedAnimalId && !a.eliminado)
+      : null;
+
   return (
     <>
       <AppShell
@@ -134,6 +139,7 @@ export default function App() {
         onChangeTab={handleChangeTab}
         syncStatus={syncStatus}
         onOpenSyncModal={() => setSyncModalOpen(true)}
+        sectionTitle={selectedAnimal ? `Animal #${selectedAnimal.caravana}` : undefined}
       >
         {selectedAnimalId && view ? (
           <AnimalDetailView

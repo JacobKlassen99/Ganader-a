@@ -1,7 +1,17 @@
-// Módulo Registros: historial unificado compacto con diferenciación visual por tipo e iconos, filtros en modal
+// Módulo Registros: historial unificado limpio con botones Ordenar/Filtros colapsados inicialmente y ordenamiento real por fecha
 
-import React, { useMemo, useState } from 'react';
-import { ChevronRight, ClipboardList, Edit3, Filter, X } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ArrowDownUp,
+  ArrowDownWideNarrow,
+  ArrowUpNarrowWide,
+  Check,
+  ChevronRight,
+  Edit3,
+  Filter,
+  Mars,
+  Venus,
+} from 'lucide-react';
 import type {
   DerivedGanaderiaView,
   EstadoGanado,
@@ -14,6 +24,19 @@ import type {
   TipoRegistro,
 } from '../types/domain';
 import { DEFAULT_REGISTROS_FILTERS, TODOS_LOS_ESTADOS } from '../types/domain';
+import { CustomSelect, type CustomSelectOption } from '../components/CustomSelect';
+import {
+  getInputBorderClass,
+  IconBox,
+  ModalShell,
+  UI_BTN_DANGER_SOFT,
+  UI_BTN_PRIMARY,
+  UI_BTN_SECONDARY,
+  UI_CARD,
+  UI_DIVIDER_LIST,
+  UI_INPUT_BASE,
+  UI_LABEL,
+} from '../components/ui';
 import { VoiceTextField } from '../components/VoiceTextField';
 import {
   updateMovimientoLocally,
@@ -23,8 +46,40 @@ import {
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { buildRegistrosUnificados } from '../services/localRepository';
 import { formatDateDisplay, isValidYmd } from '../utils/dates';
-import { compareCaravanas, formatInteger, parseSpanishNumber } from '../utils/format';
-import { getTipoRegistroStyle } from '../utils/theme';
+import { formatInteger, parseSpanishNumber } from '../utils/format';
+import {
+  getEstadoSelectOption,
+  getTipoRegistroStyle,
+  SEXO_FILTER_OPTIONS,
+} from '../utils/theme';
+
+const SEXO_BADGE_CLASSES: Record<Sexo, string> = {
+  Macho: 'text-[#2563EB] bg-[#E4EDFF] border-[#B0C8F5]',
+  Hembra: 'text-[#BE185D] bg-[#FCE7F1] border-[#EFB4CF]',
+};
+
+function formatRegistroConcepto(rec: RegistroUnificado): string {
+  switch (rec.tipo) {
+    case 'Existente':
+      return 'Ganado existente';
+    case 'Nacimiento':
+      return 'Nacimiento';
+    case 'Compra':
+      return 'Compra';
+    case 'Pesaje':
+      return rec.detalle ? `Pesaje — ${rec.detalle}` : 'Pesaje';
+    case 'Observación':
+      return rec.observacion?.trim() || 'Observación';
+    case 'Venta':
+      return rec.detalle && rec.detalle !== 'Vendido' ? `Venta — ${rec.detalle}` : 'Venta';
+    case 'Muerte':
+      return rec.detalle && rec.detalle !== 'Muerto' ? `Muerte — ${rec.detalle}` : 'Muerte';
+    case 'Cambio de estado':
+      return rec.detalle ? `Cambio de estado — ${rec.detalle}` : 'Cambio de estado';
+    default:
+      return rec.detalle || rec.tipo;
+  }
+}
 
 const TIPOS_REGISTRO: readonly TipoRegistro[] = [
   'Nacimiento',
@@ -36,6 +91,26 @@ const TIPOS_REGISTRO: readonly TipoRegistro[] = [
   'Muerte',
   'Cambio de estado',
 ] as const;
+
+const TIPO_REGISTRO_OPTIONS: readonly CustomSelectOption<'todos' | TipoRegistro>[] = [
+  { value: 'todos', label: 'Todos los tipos' },
+  ...TIPOS_REGISTRO.map((t) => {
+    const st = getTipoRegistroStyle(t);
+    return {
+      value: t,
+      label: t,
+      icon: st.Icon,
+      iconClassName: st.textClass,
+    };
+  }),
+];
+
+const ESTADO_ANIMAL_OPTIONS: readonly CustomSelectOption<'todos' | EstadoGanado>[] = [
+  { value: 'todos', label: 'Todos' },
+  ...TODOS_LOS_ESTADOS.map((st) => getEstadoSelectOption(st)),
+];
+
+type SortOrder = 'recientes' | 'antiguos';
 
 interface RegistrosViewProps {
   view: DerivedGanaderiaView | undefined;
@@ -52,7 +127,13 @@ export const RegistrosView: React.FC<RegistrosViewProps> = ({
   onChangeFilters,
   onSelectAnimal,
 }) => {
+  // Al entrar al módulo siempre inicia en "Más recientes primero" sin recordar selecciones previas
+  const [sortOrder, setSortOrder] = useState<SortOrder>('recientes');
+  const [showSortMenu, setShowSortMenu] = useState(false);
+  const sortMenuRef = useRef<HTMLDivElement | null>(null);
+
   const [showFiltersModal, setShowFiltersModal] = useState(false);
+  const [draftFilters, setDraftFilters] = useState<RegistrosFilters>(filters);
 
   // Edición rápida de pesaje / observación / movimiento
   const [editPesaje, setEditPesaje] = useState<{ item: Pesaje; caravana: string } | null>(null);
@@ -65,6 +146,47 @@ export const RegistrosView: React.FC<RegistrosViewProps> = ({
   const [editError, setEditError] = useState<string | null>(null);
 
   useBodyScrollLock(showFiltersModal || Boolean(editPesaje || editObs || editMov));
+
+  // Cerrar menú flotante Ordenar al pulsar fuera o presionar Escape
+  useEffect(() => {
+    if (!showSortMenu) return;
+
+    const handlePointerOutside = (e: MouseEvent | TouchEvent) => {
+      if (sortMenuRef.current && !sortMenuRef.current.contains(e.target as Node)) {
+        setShowSortMenu(false);
+      }
+    };
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setShowSortMenu(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handlePointerOutside);
+    document.addEventListener('touchstart', handlePointerOutside);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerOutside);
+      document.removeEventListener('touchstart', handlePointerOutside);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [showSortMenu]);
+
+  const openFiltersModal = () => {
+    setShowSortMenu(false);
+    setDraftFilters(filters);
+    setShowFiltersModal(true);
+  };
+
+  const handleApplyFilters = () => {
+    onChangeFilters(draftFilters);
+    setShowFiltersModal(false);
+  };
+
+  const handleClearDraftFilters = () => {
+    setDraftFilters(DEFAULT_REGISTROS_FILTERS);
+  };
 
   const allRegistros = useMemo(() => {
     if (!view) return [];
@@ -84,6 +206,22 @@ export const RegistrosView: React.FC<RegistrosViewProps> = ({
       return true;
     });
   }, [allRegistros, filters]);
+
+  // Ordenamiento real por fecha (YYYY-MM-DD) y desempate por marca temporal de creación/actualización
+  const sortedFiltered = useMemo(() => {
+    const list = [...filtered];
+    const dir = sortOrder === 'recientes' ? -1 : 1;
+
+    return list.sort((a, b) => {
+      const dateCmp = (a.fecha || '').localeCompare(b.fecha || '');
+      if (dateCmp !== 0) return dateCmp * dir;
+
+      const tsCmp = (a.timestamp || '').localeCompare(b.timestamp || '');
+      if (tsCmp !== 0) return tsCmp * dir;
+
+      return a.id.localeCompare(b.id) * dir;
+    });
+  }, [filtered, sortOrder]);
 
   const activeFilterCount = useMemo(() => {
     let n = 0;
@@ -180,338 +318,350 @@ export const RegistrosView: React.FC<RegistrosViewProps> = ({
     }
   };
 
-  const sortedFiltered = useMemo(() => {
-    const list = [...filtered];
-    const sortBy = filters.sortBy || 'recientes';
-
-    if (sortBy === 'recientes') {
-      return list.sort((a, b) => b.fecha.localeCompare(a.fecha) || b.id.localeCompare(a.id));
-    }
-    if (sortBy === 'antiguos') {
-      return list.sort((a, b) => a.fecha.localeCompare(b.fecha) || a.id.localeCompare(b.id));
-    }
-    if (sortBy === 'caravana_asc' || sortBy === 'caravana_desc') {
-      return list.sort((a, b) => {
-        const cmpCaravana = compareCaravanas(a.caravana, b.caravana);
-        if (cmpCaravana !== 0) {
-          return sortBy === 'caravana_asc' ? cmpCaravana : -cmpCaravana;
-        }
-        return b.fecha.localeCompare(a.fecha);
-      });
-    }
-    return list;
-  }, [filtered, filters.sortBy]);
-
   return (
-    <div className="space-y-3">
-      {/* Encabezado de sección con orden y filtros */}
-      <div className="rounded-lg border-[1.5px] border-[#BDD0C4] bg-[#E6F1EA] px-3.5 py-3 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2 min-w-0">
-          <ClipboardList className="w-5 h-5 text-[#194534] shrink-0" />
-          <div className="min-w-0">
-            <h1 className="text-base font-bold text-[#194534] leading-tight">Registros</h1>
-            <p className="text-xs font-semibold text-[#3D4C44] tabular-nums">
-              {formatInteger(sortedFiltered.length)}{' '}
-              {sortedFiltered.length === 1 ? 'registro encontrado' : 'registros encontrados'}
-            </p>
-          </div>
-        </div>
+    <div className="space-y-3.5">
+      {/* Conteo de registros + barra Ordenar (menú flotante) y Filtros en una misma línea */}
+      <div className="space-y-2.5">
+        <p className="text-xs font-semibold text-[#64748B] tabular-nums px-0.5">
+          {formatInteger(sortedFiltered.length)}{' '}
+          {sortedFiltered.length === 1 ? 'registro encontrado' : 'registros encontrados'}
+        </p>
 
-        <div className="flex items-center gap-2.5 flex-wrap">
-          <div className="flex items-center gap-1.5">
-            <label className="text-xs font-bold text-[#1E2B24] whitespace-nowrap">Ordenar:</label>
-            <select
-              value={filters.sortBy || 'recientes'}
-              onChange={(e) =>
-                onChangeFilters({
-                  ...filters,
-                  sortBy: e.target.value as RegistrosFilters['sortBy'],
-                })
-              }
-              className="min-h-[38px] px-2.5 py-1 text-xs font-bold text-[#194534] bg-white border border-[#9AB5A4] rounded-md focus:outline-none focus:border-[#194534]"
+        <div className="grid grid-cols-2 gap-2.5">
+          <div ref={sortMenuRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setShowSortMenu((prev) => !prev)}
+              aria-haspopup="menu"
+              aria-expanded={showSortMenu}
+              className={`w-full min-h-[44px] px-3.5 py-2 rounded-xl text-xs sm:text-[13px] font-semibold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap ${
+                showSortMenu || sortOrder === 'antiguos'
+                  ? 'border-[1.5px] border-[#166534] bg-[#D2EBD8] text-[#14532D]'
+                  : 'border border-[#E4E7EC] bg-white text-[#1E293B] hover:bg-[#F8FAFC]'
+              }`}
             >
-              <option value="recientes">Más recientes primero</option>
-              <option value="antiguos">Más antiguos primero</option>
-              <option value="caravana_asc">Caravana (menor a mayor)</option>
-              <option value="caravana_desc">Caravana (mayor a menor)</option>
-            </select>
+              <ArrowDownUp className="w-4 h-4 shrink-0" />
+              Ordenar
+            </button>
+
+            {/* Menú flotante superpuesto sin desplazar el listado */}
+            {showSortMenu && (
+              <div
+                role="menu"
+                aria-label="Ordenar registros"
+                className="absolute left-0 top-full mt-1.5 z-40 w-[232px] max-w-[calc(100vw-28px)] bg-white border-[1.5px] border-[#166534] rounded-xl shadow-[0_12px_30px_-6px_rgba(15,23,42,0.18),0_4px_12px_-4px_rgba(15,23,42,0.08)] overflow-hidden divide-y divide-[#E4E7EC]"
+              >
+                {(
+                  [
+                    {
+                      id: 'recientes',
+                      label: 'Más recientes primero',
+                      Icon: ArrowDownWideNarrow,
+                    },
+                    {
+                      id: 'antiguos',
+                      label: 'Más antiguos primero',
+                      Icon: ArrowUpNarrowWide,
+                    },
+                  ] as const
+                ).map((opt) => {
+                  const selected = sortOrder === opt.id;
+                  const OptIcon = opt.Icon;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={selected}
+                      onClick={() => {
+                        setSortOrder(opt.id);
+                        setShowSortMenu(false);
+                      }}
+                      className={`w-full min-h-[44px] px-3 py-2.5 text-left flex items-center justify-between gap-2 transition-colors ${
+                        selected
+                          ? 'bg-[#B9DFC3] text-[#14532D] font-semibold'
+                          : 'bg-white text-[#1E293B] font-medium hover:bg-[#F4FBF6]'
+                      }`}
+                    >
+                      <span className="inline-flex items-center gap-2 min-w-0">
+                        <OptIcon
+                          className={`w-4 h-4 shrink-0 ${
+                            selected ? 'text-[#14532D]' : 'text-[#64748B]'
+                          }`}
+                        />
+                        <span className="text-[13px] whitespace-nowrap">{opt.label}</span>
+                      </span>
+                      {selected && (
+                        <Check className="w-4 h-4 text-[#14532D] shrink-0 stroke-[2.6]" />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           <button
             type="button"
-            onClick={() => setShowFiltersModal(true)}
-            className={`min-h-[38px] px-3.5 py-1 rounded-md border text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
+            onClick={openFiltersModal}
+            className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs sm:text-[13px] font-semibold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap ${
               activeFilterCount > 0
-                ? 'border-[#194534] bg-[#194534] text-white'
-                : 'border-[#9AB5A4] bg-white text-[#194534] hover:bg-[#F4F7F5]'
+                ? 'border-[1.5px] border-[#166534] bg-[#D2EBD8] text-[#14532D]'
+                : 'border border-[#E4E7EC] bg-white text-[#1E293B] hover:bg-[#F8FAFC]'
             }`}
           >
-            <Filter className="w-3.5 h-3.5" />
+            <Filter className="w-4 h-4 shrink-0" />
             Filtros{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}
           </button>
         </div>
       </div>
 
-      {/* Modal de filtros adaptado a celulares */}
-      {showFiltersModal && (
-        <div
-          className="fixed inset-0 z-50 bg-black/50 flex items-end sm:items-center justify-center p-0 sm:p-4 overscroll-contain"
-          onClick={() => setShowFiltersModal(false)}
-        >
-          <div
-            className="w-full sm:max-w-lg bg-white rounded-t-xl sm:rounded-lg border border-[#BDD0C4] max-h-[90dvh] flex flex-col overflow-hidden"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="shrink-0 px-4 py-3 bg-[#E6F1EA] border-b border-[#C3D1C7] flex items-center justify-between">
-              <h3 className="text-sm font-bold text-[#194534] inline-flex items-center gap-2">
-                <Filter className="w-4 h-4" />
-                Filtrar registros
-              </h3>
-              <button
-                type="button"
-                onClick={() => setShowFiltersModal(false)}
-                className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-md text-[#194534] hover:bg-white/70"
-              >
-                <X className="w-4 h-4" />
-              </button>
+      {/* Modal compacto de filtros en cuadrícula de dos columnas también en móvil */}
+      <ModalShell
+        open={showFiltersModal}
+        title="Filtrar registros"
+        icon={Filter}
+        iconTone="green"
+        maxWidthClass="sm:max-w-md"
+        compact
+        onClose={() => setShowFiltersModal(false)}
+      >
+        <div className="p-3 flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-2">
+          {/* Fila 1: Desde y Hasta (siempre 2 columnas) */}
+          <div className="grid grid-cols-2 gap-2">
+            <div className="min-w-0">
+              <label className="block text-[12px] font-semibold text-[#334155] mb-1">Desde</label>
+              <input
+                type="date"
+                value={draftFilters.fechaDesde}
+                onChange={(e) =>
+                  setDraftFilters((prev) => ({ ...prev, fechaDesde: e.target.value }))
+                }
+                className={`w-full min-w-0 h-[38px] px-2 text-xs font-data rounded-xl border focus:outline-none focus:border-[#1F7A38] ${getInputBorderClass(
+                  { isHighlighted: Boolean(draftFilters.fechaDesde) }
+                )}`}
+              />
             </div>
 
-            <div className="p-4 flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-3">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-[#1E2B24] mb-1">Desde</label>
-                  <input
-                    type="date"
-                    value={filters.fechaDesde}
-                    onChange={(e) => onChangeFilters({ ...filters, fechaDesde: e.target.value })}
-                    className={`w-full min-h-[42px] px-3 text-xs font-data font-medium border rounded-md focus:outline-none focus:border-[#194534] ${
-                      filters.fechaDesde
-                        ? 'border-[#194534] bg-[#E6F1EA]/50 text-[#111815]'
-                        : 'border-[#9FB3A6] bg-white text-[#111815]'
-                    }`}
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-[#1E2B24] mb-1">Hasta</label>
-                  <input
-                    type="date"
-                    value={filters.fechaHasta}
-                    onChange={(e) => onChangeFilters({ ...filters, fechaHasta: e.target.value })}
-                    className={`w-full min-h-[42px] px-3 text-xs font-data font-medium border rounded-md focus:outline-none focus:border-[#194534] ${
-                      filters.fechaHasta
-                        ? 'border-[#194534] bg-[#E6F1EA]/50 text-[#111815]'
-                        : 'border-[#9FB3A6] bg-white text-[#111815]'
-                    }`}
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-[#1E2B24] mb-1">
-                  Tipo de registro
-                </label>
-                <select
-                  value={filters.tipo}
-                  onChange={(e) =>
-                    onChangeFilters({ ...filters, tipo: e.target.value as 'todos' | TipoRegistro })
-                  }
-                  className={`w-full min-h-[42px] px-3 text-xs font-semibold border rounded-md focus:outline-none focus:border-[#194534] ${
-                    filters.tipo !== 'todos'
-                      ? 'border-[#194534] bg-[#E6F1EA]/50 text-[#194534]'
-                      : 'border-[#9FB3A6] bg-white text-[#111815]'
-                  }`}
-                >
-                  <option value="todos">Todos los tipos</option>
-                  {TIPOS_REGISTRO.map((t) => (
-                    <option key={t} value={t}>
-                      {t}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-[#1E2B24] mb-1">Caravana</label>
-                <input
-                  type="text"
-                  value={filters.caravana}
-                  onChange={(e) => onChangeFilters({ ...filters, caravana: e.target.value })}
-                  placeholder="Ej. 125"
-                  className={`w-full min-h-[42px] px-3 text-xs font-data font-medium border rounded-md focus:outline-none focus:border-[#194534] ${
-                    filters.caravana.trim()
-                      ? 'border-[#194534] bg-[#E6F1EA]/50 text-[#111815]'
-                      : 'border-[#9FB3A6] bg-white text-[#111815]'
-                  }`}
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-[#1E2B24] mb-1">Sexo</label>
-                  <select
-                    value={filters.sexo}
-                    onChange={(e) =>
-                      onChangeFilters({ ...filters, sexo: e.target.value as 'todos' | Sexo })
-                    }
-                    className={`w-full min-h-[42px] px-3 text-xs font-semibold border rounded-md focus:outline-none focus:border-[#194534] ${
-                      filters.sexo !== 'todos'
-                        ? 'border-[#194534] bg-[#E6F1EA]/50 text-[#194534]'
-                        : 'border-[#9FB3A6] bg-white text-[#111815]'
-                    }`}
-                  >
-                    <option value="todos">Todos</option>
-                    <option value="Macho">Macho</option>
-                    <option value="Hembra">Hembra</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-[#1E2B24] mb-1">
-                    Estado animal
-                  </label>
-                  <select
-                    value={filters.estado}
-                    onChange={(e) =>
-                      onChangeFilters({
-                        ...filters,
-                        estado: e.target.value as 'todos' | EstadoGanado,
-                      })
-                    }
-                    className={`w-full min-h-[42px] px-3 text-xs font-semibold border rounded-md focus:outline-none focus:border-[#194534] ${
-                      filters.estado !== 'todos'
-                        ? 'border-[#194534] bg-[#E6F1EA]/50 text-[#194534]'
-                        : 'border-[#9FB3A6] bg-white text-[#111815]'
-                    }`}
-                  >
-                    <option value="todos">Todos</option>
-                    {TODOS_LOS_ESTADOS.map((st) => (
-                      <option key={st} value={st}>
-                        {st}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#1E2B24] cursor-pointer select-none min-h-[40px]">
-                  <input
-                    type="checkbox"
-                    checked={filters.soloConObservaciones}
-                    onChange={(e) =>
-                      onChangeFilters({
-                        ...filters,
-                        soloConObservaciones: e.target.checked,
-                      })
-                    }
-                    className="w-4 h-4 accent-[#194534]"
-                  />
-                  Solo registros con observaciones
-                </label>
-              </div>
-            </div>
-
-            <div className="shrink-0 px-4 py-3 bg-[#F4F7F5] border-t border-[#C3D1C7] pb-safe flex items-center justify-between gap-2">
-              <button
-                type="button"
-                onClick={() => onChangeFilters(DEFAULT_REGISTROS_FILTERS)}
-                className="min-h-[42px] px-3.5 text-xs font-bold text-[#B91C1C] bg-white border border-[#F2B8B8] rounded-md hover:bg-[#FEF2F2]"
-              >
-                Limpiar filtros
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setShowFiltersModal(false)}
-                className="min-h-[42px] px-5 text-xs font-bold text-white bg-[#194534] hover:bg-[#123326] rounded-md"
-              >
-                Aplicar filtros
-              </button>
+            <div className="min-w-0">
+              <label className="block text-[12px] font-semibold text-[#334155] mb-1">Hasta</label>
+              <input
+                type="date"
+                value={draftFilters.fechaHasta}
+                onChange={(e) =>
+                  setDraftFilters((prev) => ({ ...prev, fechaHasta: e.target.value }))
+                }
+                className={`w-full min-w-0 h-[38px] px-2 text-xs font-data rounded-xl border focus:outline-none focus:border-[#1F7A38] ${getInputBorderClass(
+                  { isHighlighted: Boolean(draftFilters.fechaHasta) }
+                )}`}
+              />
             </div>
           </div>
-        </div>
-      )}
 
-      {/* Listado compacto diferenciado por iconos y colores */}
+          {/* Fila 2: Tipo de registro (ancho completo) */}
+          <div>
+            <label className="block text-[12px] font-semibold text-[#334155] mb-1">
+              Tipo de registro
+            </label>
+            <CustomSelect
+              value={draftFilters.tipo}
+              onChange={(next) => setDraftFilters((prev) => ({ ...prev, tipo: next }))}
+              options={TIPO_REGISTRO_OPTIONS}
+              ariaLabel="Tipo de registro"
+              compact
+              isHighlighted={draftFilters.tipo !== 'todos'}
+              minMenuWidth={220}
+            />
+          </div>
+
+          {/* Fila 3: Caravana (ancho completo) */}
+          <div>
+            <label className="block text-[12px] font-semibold text-[#334155] mb-1">Caravana</label>
+            <input
+              type="text"
+              value={draftFilters.caravana}
+              onChange={(e) =>
+                setDraftFilters((prev) => ({ ...prev, caravana: e.target.value }))
+              }
+              placeholder="Ej. 125"
+              className={`w-full h-[38px] px-2.5 text-xs font-data rounded-xl border placeholder:text-[#94A3B8] focus:outline-none focus:border-[#166534] ${getInputBorderClass(
+                { isHighlighted: Boolean(draftFilters.caravana.trim()) }
+              )}`}
+            />
+          </div>
+
+          {/* Fila 4: Sexo y Estado animal (siempre 2 columnas) */}
+          <div className="grid grid-cols-2 gap-2">
+            <div className="min-w-0">
+              <label className="block text-[12px] font-semibold text-[#334155] mb-1">Sexo</label>
+              <CustomSelect
+                value={draftFilters.sexo}
+                onChange={(next) => setDraftFilters((prev) => ({ ...prev, sexo: next }))}
+                options={SEXO_FILTER_OPTIONS}
+                ariaLabel="Sexo"
+                compact
+                isHighlighted={draftFilters.sexo !== 'todos'}
+                minMenuWidth={150}
+              />
+            </div>
+
+            <div className="min-w-0">
+              <label className="block text-[12px] font-semibold text-[#334155] mb-1">
+                Estado animal
+              </label>
+              <CustomSelect
+                value={draftFilters.estado}
+                onChange={(next) => setDraftFilters((prev) => ({ ...prev, estado: next }))}
+                options={ESTADO_ANIMAL_OPTIONS}
+                ariaLabel="Estado animal"
+                compact
+                isHighlighted={draftFilters.estado !== 'todos'}
+                preserveSelectedColor={draftFilters.estado !== 'todos'}
+                minMenuWidth={172}
+              />
+            </div>
+          </div>
+
+          <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#1E293B] cursor-pointer select-none min-h-[28px] pt-0.5">
+            <input
+              type="checkbox"
+              checked={draftFilters.soloConObservaciones}
+              onChange={(e) =>
+                setDraftFilters((prev) => ({
+                  ...prev,
+                  soloConObservaciones: e.target.checked,
+                }))
+              }
+              className="w-4 h-4 accent-[#1F7A38] rounded shrink-0"
+            />
+            Solo registros con observaciones
+          </label>
+        </div>
+
+        {/* Fila 5: Limpiar filtros y Aplicar filtros */}
+        <div className="shrink-0 px-3 py-2.5 bg-white border-t border-[#EDF0F4] pb-safe grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={handleClearDraftFilters}
+            className={`${UI_BTN_DANGER_SOFT} min-h-[40px] px-3 text-xs font-bold`}
+          >
+            Limpiar filtros
+          </button>
+
+          <button
+            type="button"
+            onClick={handleApplyFilters}
+            className={`${UI_BTN_PRIMARY} min-h-[40px] px-3 text-xs font-bold`}
+          >
+            Aplicar filtros
+          </button>
+        </div>
+      </ModalShell>
+
+      {/* Listado compacto ordenado correctamente */}
       {isLoading && !view ? (
-        <div className="h-32 rounded-lg bg-[#E6F1EA] animate-pulse" />
-      ) : filtered.length === 0 ? (
-        <div className="px-4 py-6 text-center text-xs font-semibold text-[#3D4C44] border border-[#BDD0C4] rounded-lg bg-white">
+        <div className={`${UI_CARD} ${UI_DIVIDER_LIST}`}>
+          {Array.from({ length: 6 }).map((_, i) => (
+            <div key={i} className="h-[64px] px-4 flex items-center gap-3">
+              <div className="w-9 h-9 rounded-xl bg-[#EDF0F4] animate-pulse" />
+              <div className="space-y-1.5 flex-1">
+                <div className="h-4 w-40 rounded bg-[#EDF0F4] animate-pulse" />
+                <div className="h-3 w-52 rounded bg-[#EDF0F4] animate-pulse" />
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : sortedFiltered.length === 0 ? (
+        <div className={`${UI_CARD} px-4 py-10 text-center text-sm font-medium text-[#64748B]`}>
           No hay registros que coincidan con los filtros seleccionados.
         </div>
       ) : (
-        <div className="border border-[#BDD0C4] rounded-lg bg-white divide-y divide-[#CFDCD3] overflow-hidden">
-          {filtered.map((rec) => {
+        <div className={`${UI_CARD} divide-y divide-[#E4E7EC]`}>
+          {sortedFiltered.map((rec, idx) => {
             const typeStyle = getTipoRegistroStyle(rec.tipo);
-            const TypeIcon = typeStyle.Icon;
+            const SexoIcon = rec.sexo === 'Macho' ? Mars : rec.sexo === 'Hembra' ? Venus : null;
+            const concepto = formatRegistroConcepto(rec);
+            const isObservacion = rec.tipo === 'Observación';
+            const extraObservacion = !isObservacion && rec.observacion ? rec.observacion : '';
+            const conceptoColorClass = isObservacion ? 'text-[#DC2626]' : typeStyle.textClass;
+            const rowBg = idx % 2 === 0 ? 'bg-white' : 'bg-[#F6F8F9]';
 
             return (
               <div
                 key={rec.id}
-                className="px-3 py-2.5 flex items-center justify-between gap-2 hover:bg-[#E6F1EA]/50 transition-colors"
+                className={`px-2.5 sm:px-3.5 py-2.5 flex items-start justify-between gap-1 sm:gap-2 ${rowBg} hover:bg-[#EDF8F0]/55 transition-colors`}
               >
                 <button
                   type="button"
                   onClick={() => onSelectAnimal(rec.animalId)}
-                  className="min-w-0 flex-1 text-left flex items-start gap-2.5"
+                  className="min-w-0 flex-1 text-left flex items-start gap-2 sm:gap-3"
                 >
-                  <span
-                    className={`mt-0.5 w-7 h-7 rounded-md border flex items-center justify-center shrink-0 ${typeStyle.bgSoftClass} ${typeStyle.borderClass} ${typeStyle.textClass}`}
-                  >
-                    <TypeIcon className="w-3.5 h-3.5 stroke-[2.25]" />
-                  </span>
+                  <IconBox
+                    icon={typeStyle.Icon}
+                    tone={typeStyle.tone}
+                    size="sm"
+                    className="mt-0.5"
+                  />
 
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-x-1.5 gap-y-0.5 text-xs flex-wrap">
-                      <span className={`font-bold ${typeStyle.textClass}`}>{rec.tipo}</span>
-                      <span className="text-[#617268]" aria-hidden="true">
-                        ·
-                      </span>
-                      <span className="font-data text-sm font-bold text-[#111815]">
-                        #{rec.caravana}
-                      </span>
-                      <span className="text-[#617268]" aria-hidden="true">
-                        ·
-                      </span>
-                      <span className="font-data font-semibold text-[#3D4C44]">
+                    {/* Primera línea: Caravana en negrita, Sexo enmarcado, Fecha alineada a la derecha */}
+                    <div className="flex items-start justify-between gap-1.5 min-w-0">
+                      <div className="flex items-center flex-wrap gap-x-1.5 gap-y-1 min-w-0">
+                        <span className="font-data text-[15px] font-bold text-[#0F172A] leading-tight shrink-0">
+                          #{rec.caravana}
+                        </span>
+
+                        {rec.sexo && SexoIcon && (
+                          <span
+                            className={`inline-flex items-center gap-0.5 h-[22px] px-1.5 rounded-md border text-[11px] font-semibold leading-none whitespace-nowrap shrink-0 ${SEXO_BADGE_CLASSES[rec.sexo]}`}
+                          >
+                            <SexoIcon className="w-3 h-3 shrink-0 stroke-[2.3]" />
+                            {rec.sexo}
+                          </span>
+                        )}
+
+                        {rec.pending && (
+                          <span className="text-[10.5px] font-semibold text-[#C26A0A] whitespace-nowrap shrink-0 leading-none">
+                            Pendiente
+                          </span>
+                        )}
+                      </div>
+
+                      <span className="font-data text-[11px] sm:text-[12px] font-semibold text-[#64748B] whitespace-nowrap shrink-0 tabular-nums text-right leading-[22px]">
                         {formatDateDisplay(rec.fecha)}
                       </span>
-                      {rec.detalle && (
-                        <>
-                          <span className="text-[#617268]" aria-hidden="true">
-                            ·
-                          </span>
-                          <span className="font-medium text-[#26332D]">{rec.detalle}</span>
-                        </>
-                      )}
-                      {rec.pending && (
-                        <span className="text-[11px] font-bold text-[#A66B20]">· Pendiente</span>
-                      )}
                     </div>
-                    {rec.observacion && (
-                      <div className="text-xs font-semibold text-[#B91C1C] mt-0.5 break-words">
-                        {rec.observacion}
+
+                    {/* Segunda línea: Exclusivamente concepto o contenido completo del registro en negrita y color */}
+                    <div
+                      className={`mt-1 text-[12.5px] font-bold leading-snug whitespace-pre-wrap break-words ${conceptoColorClass}`}
+                    >
+                      {concepto}
+                    </div>
+
+                    {extraObservacion && (
+                      <div className="mt-1 text-[12.5px] font-bold text-[#DC2626] leading-snug whitespace-pre-wrap break-words">
+                        {extraObservacion}
                       </div>
                     )}
                   </div>
                 </button>
 
-                <div className="flex items-center gap-1 shrink-0">
+                <div className="flex items-start gap-0 sm:gap-0.5 shrink-0 -mt-0.5">
                   {!rec.projected && (
                     <button
                       type="button"
                       onClick={() => openQuickEdit(rec)}
-                      className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-md hover:bg-[#E6F1EA] text-[#194534]"
+                      className="min-h-[34px] min-w-[30px] sm:min-h-[36px] sm:min-w-[36px] flex items-center justify-center rounded-xl text-[#475569] hover:bg-[#EDF8F0] hover:text-[#1F7A38] transition-colors"
                       aria-label="Editar registro"
                     >
-                      <Edit3 className="w-3.5 h-3.5" />
+                      <Edit3 className="w-4 h-4" />
                     </button>
                   )}
                   <button
                     type="button"
                     onClick={() => onSelectAnimal(rec.animalId)}
-                    className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-md hover:bg-[#E6F1EA] text-[#3D4C44]"
+                    className="min-h-[34px] min-w-[26px] sm:min-h-[36px] sm:min-w-[34px] flex items-center justify-center rounded-xl text-[#94A3B8] hover:bg-[#F1F5F9] hover:text-[#475569] transition-colors"
                     aria-label="Abrir ficha"
                   >
                     <ChevronRight className="w-4 h-4" />
@@ -524,93 +674,74 @@ export const RegistrosView: React.FC<RegistrosViewProps> = ({
       )}
 
       {/* Modal edición rápida */}
-      {(editPesaje || editObs || editMov) && (
-        <div
-          className="fixed inset-0 z-50 bg-black/50 flex items-end sm:items-center justify-center p-0 sm:p-4 overscroll-contain"
-          onClick={closeQuickEdit}
-        >
-          <div
-            className="w-full sm:max-w-md bg-white rounded-t-xl sm:rounded-lg border border-[#BDD0C4] max-h-[90dvh] flex flex-col overflow-hidden"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="shrink-0 px-4 py-3 bg-[#E6F1EA] border-b border-[#C3D1C7] flex items-center justify-between">
-              <h3 className="text-sm font-bold text-[#194534]">
-                {editPesaje
-                  ? `Editar pesaje #${editPesaje.caravana}`
-                  : editObs
-                    ? `Editar observación #${editObs.caravana}`
-                    : `Editar movimiento #${editMov?.caravana}`}
-              </h3>
-              <button
-                type="button"
-                onClick={closeQuickEdit}
-                className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-md text-[#194534] hover:bg-white/70"
-              >
-                <X className="w-4 h-4" />
-              </button>
+      <ModalShell
+        open={Boolean(editPesaje || editObs || editMov)}
+        title={
+          editPesaje
+            ? `Editar pesaje #${editPesaje.caravana}`
+            : editObs
+              ? `Editar observación #${editObs.caravana}`
+              : `Editar movimiento #${editMov?.caravana}`
+        }
+        icon={Edit3}
+        iconTone="green"
+        maxWidthClass="sm:max-w-md"
+        onClose={closeQuickEdit}
+      >
+        <form onSubmit={handleSaveEdit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
+          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 space-y-3.5">
+            {editError && (
+              <div className="p-3 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-xs font-semibold text-[#C81E1E]">
+                {editError}
+              </div>
+            )}
+
+            <div>
+              <label className={UI_LABEL}>
+                Fecha <span className="text-[#DC2626]">*</span>
+              </label>
+              <input
+                type="date"
+                value={editFecha}
+                onChange={(e) => setEditFecha(e.target.value)}
+                className={`${UI_INPUT_BASE} font-data border-[#D7DCE3]`}
+              />
             </div>
 
-            <form onSubmit={handleSaveEdit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
-              <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 space-y-3">
-                {editError && (
-                  <div className="p-2.5 rounded-md bg-[#FEF2F2] border border-[#F2B8B8] text-xs font-semibold text-[#B91C1C]">
-                    {editError}
-                  </div>
-                )}
-
-                <div>
-                  <label className="block text-xs font-semibold text-[#1E2B24] mb-1">Fecha *</label>
-                  <input
-                    type="date"
-                    value={editFecha}
-                    onChange={(e) => setEditFecha(e.target.value)}
-                    className="w-full min-h-[42px] px-3 text-sm font-data font-medium border border-[#9FB3A6] rounded-md bg-white text-[#111815] focus:outline-none focus:border-[#194534]"
-                  />
-                </div>
-
-                {editPesaje && (
-                  <div>
-                    <label className="block text-xs font-semibold text-[#1E2B24] mb-1">
-                      Peso (kg) *
-                    </label>
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      value={editPesoStr}
-                      onChange={(e) => setEditPesoStr(e.target.value)}
-                      className="w-full min-h-[42px] px-3 text-sm font-data font-medium border border-[#9FB3A6] rounded-md bg-white text-[#111815] focus:outline-none focus:border-[#194534]"
-                    />
-                  </div>
-                )}
-
-                <VoiceTextField
-                  label={editObs ? 'Texto de la observación' : 'Observación'}
-                  required={Boolean(editObs)}
-                  value={editText}
-                  onChange={setEditText}
-                  rows={3}
+            {editPesaje && (
+              <div>
+                <label className={UI_LABEL}>
+                  Peso (kg) <span className="text-[#DC2626]">*</span>
+                </label>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  value={editPesoStr}
+                  onChange={(e) => setEditPesoStr(e.target.value)}
+                  className={`${UI_INPUT_BASE} font-data font-semibold border-[#D7DCE3]`}
                 />
               </div>
+            )}
 
-              <div className="shrink-0 px-4 py-3 bg-[#F4F7F5] border-t border-[#C3D1C7] pb-safe flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={closeQuickEdit}
-                  className="min-h-[42px] px-4 text-xs font-bold text-[#1E2B24] bg-white border border-[#8FA598] rounded-md hover:bg-[#E6F1EA]"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  className="min-h-[42px] px-5 text-xs font-bold text-white bg-[#194534] hover:bg-[#123326] rounded-md"
-                >
-                  Guardar cambios
-                </button>
-              </div>
-            </form>
+            <VoiceTextField
+              label={editObs ? 'Texto de la observación' : 'Observación'}
+              required={Boolean(editObs)}
+              value={editText}
+              onChange={setEditText}
+              rows={3}
+            />
           </div>
-        </div>
-      )}
+
+          <div className="shrink-0 px-4 py-3.5 bg-white border-t border-[#EDF0F4] pb-safe flex justify-end gap-2.5">
+            <button type="button" onClick={closeQuickEdit} className={UI_BTN_SECONDARY}>
+              Cancelar
+            </button>
+            <button type="submit" className={UI_BTN_PRIMARY}>
+              Guardar cambios
+            </button>
+          </div>
+        </form>
+      </ModalShell>
     </div>
   );
 };

@@ -1,7 +1,7 @@
 // Formulario modal de registro y edición individual de ganado con validaciones completas
 
 import React, { useMemo, useState } from 'react';
-import { Mars, Pencil, PlusCircle, Venus, X } from 'lucide-react';
+import { Check, Mars, Pencil, PlusCircle, Venus } from 'lucide-react';
 import type {
   EstadoGanado,
   GanaderiaId,
@@ -15,13 +15,21 @@ import {
   TODOS_LOS_ESTADOS,
 } from '../types/domain';
 import { ConfirmModal } from '../components/ConfirmModal';
+import { CustomSelect } from '../components/CustomSelect';
 import { SearchableSelect, type SelectOption } from '../components/SearchableSelect';
+import {
+  getInputBorderClass,
+  ModalShell,
+  UI_BTN_PRIMARY,
+  UI_BTN_SECONDARY,
+} from '../components/ui';
 import { VoiceTextField } from '../components/VoiceTextField';
 import { saveNewAnimalLocally, updateAnimalLocally } from '../hooks/useGanaderiaData';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { formatDateDisplay, getTodayLaPaz, isValidYmd } from '../utils/dates';
 import { normalizeCaravana, parseSpanishNumber } from '../utils/format';
 import { getEligibleFathers, getEligibleMothers } from '../utils/lineage';
+import { getEstadoSelectOption, getProcedenciaSelectOption } from '../utils/theme';
 
 const MOTHER_UNKNOWN = '__DESCONOCIDA__';
 
@@ -69,7 +77,6 @@ export const AnimalFormModal: React.FC<AnimalFormModalProps> = ({
   );
   const [observacionInicial, setObservacionInicial] = useState('');
 
-  // Campos de cambio de estado al editar
   const [fechaMovimiento, setFechaMovimiento] = useState(today);
   const [motivoEstado, setMotivoEstado] = useState('');
 
@@ -101,6 +108,16 @@ export const AnimalFormModal: React.FC<AnimalFormModalProps> = ({
   const availableEstados: EstadoGanado[] = useMemo(() => {
     return TODOS_LOS_ESTADOS.filter((st) => !(st === 'Gestante' && sexo === 'Macho'));
   }, [sexo]);
+
+  const estadoOptions = useMemo(
+    () => availableEstados.map((st) => getEstadoSelectOption(st)),
+    [availableEstados]
+  );
+
+  const procedenciaOptions = useMemo(
+    () => PROCEDENCIAS.map((p) => getProcedenciaSelectOption(p)),
+    []
+  );
 
   useBodyScrollLock(open);
 
@@ -168,7 +185,6 @@ export const AnimalFormModal: React.FC<AnimalFormModalProps> = ({
       }
     }
 
-    // Validación de caravanas duplicadas dentro de la misma ganadería
     let needsReuseConfirm: Ganado | null = null;
     if (normCaravana) {
       const isTargetExisting = ESTADOS_EXISTENTES.includes(estado);
@@ -278,58 +294,31 @@ export const AnimalFormModal: React.FC<AnimalFormModalProps> = ({
     await executeSave(true, parsedPesoNac);
   };
 
-  // Estilo de campos obligatorios: verde suave si vacío, blanco con borde definido si completo
-  const requiredBg = (filled: boolean, hasError?: boolean) =>
-    hasError
-      ? 'border-[#B91C1C] bg-[#FEF2F2] text-[#111815]'
-      : filled
-        ? 'border-[#9FB3A6] bg-white text-[#111815]'
-        : 'border-[#6EB586] bg-[#E6F4EB] text-[#111815]';
-
   return (
-    <div
-      className="fixed inset-0 z-50 bg-black/50 flex items-end sm:items-center justify-center p-0 sm:p-4 overscroll-contain"
-      onClick={() => !saving && onClose()}
-    >
-      <div
-        className="w-full sm:max-w-lg bg-white rounded-t-xl sm:rounded-lg border border-[#BDD0C4] max-h-[92dvh] flex flex-col overflow-hidden"
-        onClick={(e) => e.stopPropagation()}
+    <>
+      <ModalShell
+        open={open}
+        title={isEdit ? `Editar ganado #${editingAnimal?.caravana}` : 'Registrar ganado'}
+        icon={isEdit ? Pencil : PlusCircle}
+        iconTone="green"
+        maxWidthClass="sm:max-w-lg"
+        compact
+        disabledClose={saving}
+        onClose={onClose}
       >
-        <div className="shrink-0 px-4 py-3 bg-[#E6F1EA] border-b border-[#C3D1C7] flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
-            {isEdit ? (
-              <Pencil className="w-4 h-4 text-[#194534] shrink-0" />
-            ) : (
-              <PlusCircle className="w-4 h-4 text-[#194534] shrink-0" />
-            )}
-            <h2 className="text-sm sm:text-base font-bold text-[#194534] truncate">
-              {isEdit ? `Editar ganado #${editingAnimal?.caravana}` : 'Registrar ganado'}
-            </h2>
-          </div>
-          <button
-            type="button"
-            disabled={saving}
-            onClick={onClose}
-            className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-md text-[#194534] hover:bg-[#D5E7DC]"
-            aria-label="Cerrar formulario"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
         <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
-          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 space-y-3.5">
+          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3 sm:p-3.5 space-y-2.5">
             {errors.general && (
-              <div className="p-2.5 text-xs font-medium text-[#B91C1C] bg-[#FEF2F2] border border-[#F2B8B8] rounded-md">
+              <div className="p-2.5 text-xs font-semibold text-[#C81E1E] bg-[#FEF2F2] border border-[#FECACA] rounded-xl">
                 {errors.general}
               </div>
             )}
 
-            {/* 1. Número de caravana y 2. Sexo */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-bold text-[#1E2B24] mb-1">
-                  Número de caravana <span className="text-[#194534]">*</span>
+            {/* Fila 1: Número de caravana (izquierda) y Estado (derecha) */}
+            <div className="grid grid-cols-2 gap-2.5">
+              <div className="min-w-0">
+                <label className="block text-[12px] font-semibold text-[#334155] mb-1 truncate">
+                  Número de caravana <span className="text-[#DC2626]">*</span>
                 </label>
                 <input
                   type="text"
@@ -337,108 +326,62 @@ export const AnimalFormModal: React.FC<AnimalFormModalProps> = ({
                   onChange={(e) => setCaravana(e.target.value)}
                   placeholder="Ej. 00125"
                   autoComplete="off"
-                  className={`w-full min-h-[44px] px-3 py-2 text-sm font-data font-semibold rounded-md border placeholder:text-[#5A6B61] placeholder:font-normal focus:outline-none focus:border-[#194534] focus:ring-1 focus:ring-[#194534]/20 ${requiredBg(
-                    Boolean(caravana.trim()),
-                    Boolean(errors.caravana)
+                  className={`w-full h-[38px] px-2.5 text-xs sm:text-[13px] font-data font-semibold text-[#0F172A] placeholder:text-[#94A3B8] rounded-xl border focus:outline-none focus:border-[#166534] focus:ring-2 focus:ring-[#166534]/15 transition-colors ${getInputBorderClass(
+                    {
+                      hasError: Boolean(errors.caravana),
+                      isRequiredEmpty: !caravana.trim(),
+                    }
                   )}`}
                 />
                 {errors.caravana && (
-                  <p className="mt-1 text-xs font-medium text-[#B91C1C]">{errors.caravana}</p>
+                  <p className="mt-1 text-[11px] font-medium text-[#C81E1E]">{errors.caravana}</p>
                 )}
               </div>
 
-              <div>
-                <label className="block text-xs font-bold text-[#1E2B24] mb-1">
-                  Sexo <span className="text-[#194534]">*</span>
+              <div className="min-w-0">
+                <label className="block text-[12px] font-semibold text-[#334155] mb-1 truncate">
+                  Estado <span className="text-[#DC2626]">*</span>
                 </label>
-                <div className="grid grid-cols-2 gap-2">
-                  {(['Hembra', 'Macho'] as const).map((opt) => {
-                    const isSelected = sexo === opt;
-                    const activeClasses =
-                      opt === 'Hembra'
-                        ? 'border-[#A74777] bg-[#A74777] text-white font-bold'
-                        : 'border-[#2563A6] bg-[#2563A6] text-white font-bold';
-                    const idleClasses = !sexo
-                      ? 'border-[#6EB586] bg-[#E6F4EB] text-[#1E2B24] font-semibold hover:border-[#194534]'
-                      : opt === 'Hembra'
-                        ? 'border-[#9FB3A6] bg-white text-[#1E2B24] font-medium hover:border-[#A74777] hover:bg-[#F9ECF2]'
-                        : 'border-[#9FB3A6] bg-white text-[#1E2B24] font-medium hover:border-[#2563A6] hover:bg-[#EAF2FB]';
-
-                    return (
-                      <button
-                        key={opt}
-                        type="button"
-                        onClick={() => handleSexoChange(opt)}
-                        className={`min-h-[44px] px-2.5 rounded-md border text-sm inline-flex items-center justify-center gap-1.5 transition-colors ${
-                          isSelected ? activeClasses : idleClasses
-                        }`}
-                      >
-                        {opt === 'Hembra' ? (
-                          <Venus
-                            className={`w-4 h-4 shrink-0 ${
-                              isSelected ? 'text-white' : 'text-[#A74777]'
-                            }`}
-                          />
-                        ) : (
-                          <Mars
-                            className={`w-4 h-4 shrink-0 ${
-                              isSelected ? 'text-white' : 'text-[#2563A6]'
-                            }`}
-                          />
-                        )}
-                        {opt}
-                      </button>
-                    );
-                  })}
-                </div>
-                {errors.sexo && (
-                  <p className="mt-1 text-xs font-medium text-[#B91C1C]">{errors.sexo}</p>
+                <CustomSelect
+                  value={estado}
+                  onChange={(next) => setEstado(next)}
+                  options={estadoOptions}
+                  ariaLabel="Estado"
+                  compact
+                  preserveSelectedColor
+                  hasError={Boolean(errors.estado)}
+                  minMenuWidth={172}
+                />
+                {errors.estado && (
+                  <p className="mt-1 text-[11px] font-medium text-[#C81E1E]">{errors.estado}</p>
                 )}
               </div>
             </div>
 
-            {/* 3. Estado (inmediatamente debajo de Sexo) */}
-            <div>
-              <label className="block text-xs font-bold text-[#1E2B24] mb-1">
-                Estado <span className="text-[#194534]">*</span>
-              </label>
-              <select
-                value={estado}
-                onChange={(e) => setEstado(e.target.value as EstadoGanado)}
-                className="w-full min-h-[44px] px-3 py-2 text-sm font-semibold text-[#111815] rounded-md border border-[#9FB3A6] bg-white focus:outline-none focus:border-[#194534] focus:ring-1 focus:ring-[#194534]/20"
-              >
-                {availableEstados.map((st) => (
-                  <option key={st} value={st}>
-                    {st}
-                  </option>
-                ))}
-              </select>
-              {errors.estado && (
-                <p className="mt-1 text-xs font-medium text-[#B91C1C]">{errors.estado}</p>
-              )}
-            </div>
-
-            {/* Si al editar cambia el estado, solicitar fecha y motivo del movimiento */}
+            {/* Si al editar cambia el estado */}
             {stateChangedOnEdit && (
-              <div className="p-3 rounded-md border border-[#A9C2B2] bg-[#EDF5F0] space-y-3">
-                <div className="text-xs font-bold text-[#194534]">
+              <div className="p-2.5 rounded-xl border border-[#B9DFC3] bg-[#F4FBF6] space-y-2">
+                <div className="text-xs font-bold text-[#14532D]">
                   Cambio de estado: {editingAnimal?.estado} → {estado}
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-[#1E2B24] mb-1">
-                    Fecha del movimiento {requiresMovementDetails && '*'}
+                  <label className="block text-[12px] font-semibold text-[#334155] mb-1">
+                    Fecha del movimiento{' '}
+                    {requiresMovementDetails && <span className="text-[#DC2626]">*</span>}
                   </label>
                   <input
                     type="date"
                     value={fechaMovimiento}
                     onChange={(e) => setFechaMovimiento(e.target.value)}
-                    className={`w-full min-h-[42px] px-3 py-1.5 text-sm font-data rounded-md border focus:outline-none focus:border-[#194534] focus:ring-1 focus:ring-[#194534]/20 ${requiredBg(
-                      Boolean(fechaMovimiento),
-                      Boolean(errors.fechaMovimiento)
+                    className={`w-full h-[38px] px-2.5 text-xs font-data rounded-xl border focus:outline-none focus:border-[#166534] ${getInputBorderClass(
+                      {
+                        hasError: Boolean(errors.fechaMovimiento),
+                        isRequiredEmpty: !fechaMovimiento,
+                      }
                     )}`}
                   />
                   {errors.fechaMovimiento && (
-                    <p className="mt-1 text-xs font-medium text-[#B91C1C]">
+                    <p className="mt-1 text-[11px] font-medium text-[#C81E1E]">
                       {errors.fechaMovimiento}
                     </p>
                   )}
@@ -460,16 +403,66 @@ export const AnimalFormModal: React.FC<AnimalFormModalProps> = ({
                         ? 'Causa probable o detalle...'
                         : 'Observación del cambio de estado...'
                   }
+                  rows={2}
+                  compact
                   error={errors.motivoEstado}
                 />
               </div>
             )}
 
-            {/* 4. Fecha de nacimiento y 5. Fecha aproximada */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
-              <div>
-                <label className="block text-xs font-bold text-[#1E2B24] mb-1">
-                  Fecha de nacimiento <span className="text-[#194534]">*</span>
+            {/* Fila 2: Sexo (ancho completo, dos botones iguales Hembra / Macho) */}
+            <div>
+              <label className="block text-[12px] font-semibold text-[#334155] mb-1">
+                Sexo <span className="text-[#DC2626]">*</span>
+              </label>
+              <div className="grid grid-cols-2 gap-2.5">
+                {(['Hembra', 'Macho'] as const).map((opt) => {
+                  const isSelected = sexo === opt;
+                  const isFemale = opt === 'Hembra';
+                  const activeClasses = isFemale
+                    ? 'border-[1.5px] border-[#BE185D] bg-[#FCE7F3] text-[#9D174D] font-bold shadow-[inset_0_0_0_1px_rgba(190,24,93,0.1)]'
+                    : 'border-[1.5px] border-[#2563EB] bg-[#DBEAFE] text-[#1D4ED8] font-bold shadow-[inset_0_0_0_1px_rgba(37,99,235,0.1)]';
+                  const idleClasses = isFemale
+                    ? 'border border-[#F3D1E2] bg-[#FDF2F8]/65 text-[#475569] font-semibold hover:border-[#BE185D] hover:bg-[#FDF2F8]'
+                    : 'border border-[#CFE0FB] bg-[#EFF6FF]/65 text-[#475569] font-semibold hover:border-[#2563EB] hover:bg-[#EFF6FF]';
+
+                  return (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => handleSexoChange(opt)}
+                      aria-pressed={isSelected}
+                      className={`h-[38px] px-2.5 rounded-xl text-xs sm:text-[13px] inline-flex items-center justify-center gap-1.5 transition-colors ${
+                        isSelected ? activeClasses : idleClasses
+                      }`}
+                    >
+                      {isFemale ? (
+                        <Venus className="w-4 h-4 shrink-0 text-[#BE185D] stroke-[2.2]" />
+                      ) : (
+                        <Mars className="w-4 h-4 shrink-0 text-[#2563EB] stroke-[2.2]" />
+                      )}
+                      <span>{opt}</span>
+                      {isSelected && (
+                        <Check
+                          className={`w-3.5 h-3.5 shrink-0 stroke-[2.8] ${
+                            isFemale ? 'text-[#BE185D]' : 'text-[#2563EB]'
+                          }`}
+                        />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+              {errors.sexo && (
+                <p className="mt-1 text-[11px] font-medium text-[#C81E1E]">{errors.sexo}</p>
+              )}
+            </div>
+
+            {/* Fila 3: Fecha de nacimiento (izquierda) y Fecha de ingreso (derecha) */}
+            <div className="grid grid-cols-2 gap-2.5">
+              <div className="min-w-0">
+                <label className="block text-[12px] font-semibold text-[#334155] mb-1 truncate">
+                  Fecha de nacimiento <span className="text-[#DC2626]">*</span>
                 </label>
                 <input
                   type="date"
@@ -481,158 +474,157 @@ export const AnimalFormModal: React.FC<AnimalFormModalProps> = ({
                       setFechaIngreso(val);
                     }
                   }}
-                  className={`w-full min-h-[44px] px-3 py-2 text-sm font-data rounded-md border focus:outline-none focus:border-[#194534] focus:ring-1 focus:ring-[#194534]/20 ${requiredBg(
-                    Boolean(fechaNacimiento),
-                    Boolean(errors.fechaNacimiento)
+                  className={`w-full min-w-0 h-[38px] px-2 text-xs font-data rounded-xl border focus:outline-none focus:border-[#166534] ${getInputBorderClass(
+                    {
+                      hasError: Boolean(errors.fechaNacimiento),
+                      isRequiredEmpty: !fechaNacimiento,
+                    }
                   )}`}
                 />
                 {errors.fechaNacimiento && (
-                  <p className="mt-1 text-xs font-medium text-[#B91C1C]">
+                  <p className="mt-1 text-[11px] font-medium text-[#C81E1E]">
                     {errors.fechaNacimiento}
                   </p>
                 )}
               </div>
 
-              <label
-                className={`inline-flex items-center gap-2.5 min-h-[44px] px-3 rounded-md border text-sm cursor-pointer select-none transition-colors ${
-                  fechaAproximada
-                    ? 'border-[#194534] bg-[#E6F1EA] text-[#194534] font-semibold'
-                    : 'border-[#9FB3A6] bg-white text-[#1E2B24] font-medium hover:border-[#194534]'
-                }`}
-              >
-                <input
-                  type="checkbox"
-                  checked={fechaAproximada}
-                  onChange={(e) => setFechaAproximada(e.target.checked)}
-                  className="w-4 h-4 accent-[#194534]"
-                />
-                Fecha aproximada
-              </label>
-            </div>
-
-            {/* 6. Madre (obligatoria) y 7. Padre (opcional) */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <SearchableSelect
-                label="Madre"
-                required
-                value={madreSelection}
-                onChange={setMadreSelection}
-                options={motherOptions}
-                placeholder="Elegir madre o Desconocida..."
-                searchPlaceholder="Buscar caravana de madre..."
-                error={errors.madre}
-              />
-
-              <SearchableSelect
-                label="Padre (opcional)"
-                value={padreId}
-                onChange={setPadreId}
-                options={fatherOptions}
-                emptyOptionLabel="Sin padre registrado"
-                placeholder="Sin asignar"
-                searchPlaceholder="Buscar caravana de padre..."
-              />
-            </div>
-
-            {/* 8. Procedencia y 9. Fecha de ingreso */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-bold text-[#1E2B24] mb-1">
-                  Procedencia
-                </label>
-                <select
-                  value={procedencia}
-                  onChange={(e) => {
-                    const nextProc = e.target.value as Procedencia;
-                    setProcedencia(nextProc);
-                    if (!isEdit && nextProc === 'Nacimiento' && fechaNacimiento) {
-                      setFechaIngreso(fechaNacimiento);
-                    }
-                  }}
-                  className="w-full min-h-[44px] px-3 py-2 text-sm font-medium text-[#111815] rounded-md border border-[#9FB3A6] bg-white focus:outline-none focus:border-[#194534] focus:ring-1 focus:ring-[#194534]/20"
-                >
-                  {PROCEDENCIAS.map((p) => (
-                    <option key={p} value={p}>
-                      {p}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-[#1E2B24] mb-1">
+              <div className="min-w-0">
+                <label className="block text-[12px] font-semibold text-[#334155] mb-1 truncate">
                   Fecha de ingreso
                 </label>
                 <input
                   type="date"
                   value={fechaIngreso}
                   onChange={(e) => setFechaIngreso(e.target.value)}
-                  className="w-full min-h-[44px] px-3 py-2 text-sm font-data text-[#111815] rounded-md border border-[#9FB3A6] bg-white focus:outline-none focus:border-[#194534] focus:ring-1 focus:ring-[#194534]/20"
+                  className={`w-full min-w-0 h-[38px] px-2 text-xs font-data rounded-xl border focus:outline-none focus:border-[#166534] ${getInputBorderClass(
+                    { hasError: Boolean(errors.fechaIngreso) }
+                  )}`}
                 />
                 {errors.fechaIngreso && (
-                  <p className="mt-1 text-xs font-medium text-[#B91C1C]">
+                  <p className="mt-1 text-[11px] font-medium text-[#C81E1E]">
                     {errors.fechaIngreso}
                   </p>
                 )}
               </div>
             </div>
 
-            {/* 10. Demás campos existentes (solo al crear): Peso al nacimiento y Observación inicial */}
-            {!isEdit && (
-              <div>
-                <label className="block text-xs font-bold text-[#1E2B24] mb-1">
-                  Peso al nacimiento en kg (opcional)
-                </label>
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  value={pesoNacimientoStr}
-                  onChange={(e) => setPesoNacimientoStr(e.target.value)}
-                  placeholder="Ej. 35,5"
-                  className={`w-full min-h-[44px] px-3 py-2 text-sm font-data text-[#111815] placeholder:text-[#5A6B61] rounded-md border focus:outline-none focus:border-[#194534] focus:ring-1 focus:ring-[#194534]/20 ${
-                    errors.pesoNacimiento
-                      ? 'border-[#B91C1C] bg-[#FEF2F2]'
-                      : 'border-[#9FB3A6] bg-white'
-                  }`}
-                />
-                {errors.pesoNacimiento && (
-                  <p className="mt-1 text-xs font-medium text-[#B91C1C]">
-                    {errors.pesoNacimiento}
-                  </p>
-                )}
-              </div>
-            )}
+            {/* Fila 4: Casilla sencilla Fecha de nacimiento aproximada */}
+            <label className="inline-flex items-center gap-2 text-xs font-medium text-[#334155] cursor-pointer select-none py-0.5">
+              <input
+                type="checkbox"
+                checked={fechaAproximada}
+                onChange={(e) => setFechaAproximada(e.target.checked)}
+                className="w-4 h-4 accent-[#1F7A38] rounded shrink-0"
+              />
+              Fecha de nacimiento aproximada
+            </label>
 
+            {/* Fila 5: Madre (izquierda) y Padre (opcional) (derecha) */}
+            <div className="grid grid-cols-2 gap-2.5">
+              <SearchableSelect
+                label="Madre"
+                required
+                compact
+                value={madreSelection}
+                onChange={setMadreSelection}
+                options={motherOptions}
+                placeholder="Desconocida..."
+                searchPlaceholder="Buscar caravana de madre..."
+                error={errors.madre}
+              />
+
+              <SearchableSelect
+                label="Padre (opcional)"
+                compact
+                value={padreId}
+                onChange={setPadreId}
+                options={fatherOptions}
+                emptyOptionLabel="Sin asignar"
+                placeholder="Sin asignar"
+                searchPlaceholder="Buscar caravana de padre..."
+              />
+            </div>
+
+            {/* Fila 6: Procedencia (izquierda) y Peso al nacer (kg) (derecha, solo al registrar) */}
+            <div className={isEdit ? '' : 'grid grid-cols-2 gap-2.5'}>
+              <div className="min-w-0">
+                <label className="block text-[12px] font-semibold text-[#334155] mb-1 truncate">
+                  Procedencia
+                </label>
+                <CustomSelect
+                  value={procedencia}
+                  onChange={(nextProc) => {
+                    setProcedencia(nextProc);
+                    if (!isEdit && nextProc === 'Nacimiento' && fechaNacimiento) {
+                      setFechaIngreso(fechaNacimiento);
+                    }
+                  }}
+                  options={procedenciaOptions}
+                  ariaLabel="Procedencia"
+                  compact
+                  minMenuWidth={168}
+                />
+              </div>
+
+              {!isEdit && (
+                <div className="min-w-0">
+                  <label className="block text-[12px] font-semibold text-[#334155] mb-1 truncate">
+                    Peso al nacer (kg)
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    value={pesoNacimientoStr}
+                    onChange={(e) => setPesoNacimientoStr(e.target.value)}
+                    placeholder="Opcional (ej. 35,5)"
+                    className={`w-full h-[38px] px-2.5 text-xs font-data text-[#0F172A] placeholder:text-[#94A3B8] rounded-xl border focus:outline-none focus:border-[#166534] ${getInputBorderClass(
+                      {
+                        hasError: Boolean(errors.pesoNacimiento),
+                      }
+                    )}`}
+                  />
+                  {errors.pesoNacimiento && (
+                    <p className="mt-1 text-[11px] font-medium text-[#C81E1E]">
+                      {errors.pesoNacimiento}
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Fila 7: Observación inicial (opcional, ancho completo, compacta y ampliable con voz) */}
             {!isEdit && (
               <VoiceTextField
                 label="Observación inicial (opcional)"
                 value={observacionInicial}
                 onChange={setObservacionInicial}
-                placeholder="Tratamientos, vacunas, estado sanitario u otros detalles..."
+                placeholder="Tratamientos, vacunas, detalles..."
                 rows={2}
+                compact
               />
             )}
           </div>
 
-          <div className="shrink-0 px-4 py-3 bg-[#EEF4F0] border-t border-[#C3D1C7] pb-safe flex items-center justify-end gap-2.5">
+          {/* Última fila: Cancelar y Guardar ganado */}
+          <div className="shrink-0 px-3 sm:px-3.5 py-2.5 bg-white border-t border-[#EDF0F4] pb-safe grid grid-cols-2 gap-2.5">
             <button
               type="button"
               disabled={saving}
               onClick={onClose}
-              className="min-h-[44px] px-4 py-2 text-xs font-semibold text-[#1E2B24] bg-white border border-[#8FA598] rounded-md hover:bg-[#E6F1EA]"
+              className={`${UI_BTN_SECONDARY} min-h-[40px] px-3 text-xs sm:text-sm`}
             >
               Cancelar
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="min-h-[44px] px-5 py-2 text-xs font-bold text-white bg-[#194534] hover:bg-[#123326] rounded-md disabled:opacity-60"
+              className={`${UI_BTN_PRIMARY} min-h-[40px] px-3 text-xs sm:text-sm`}
             >
               {saving ? 'Guardando...' : isEdit ? 'Guardar cambios' : 'Guardar ganado'}
             </button>
           </div>
         </form>
-      </div>
+      </ModalShell>
 
       <ConfirmModal
         open={Boolean(reuseTarget)}
@@ -649,6 +641,6 @@ export const AnimalFormModal: React.FC<AnimalFormModalProps> = ({
         onConfirm={handleConfirmReuse}
         onCancel={() => setReuseTarget(null)}
       />
-    </div>
+    </>
   );
 };

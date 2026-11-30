@@ -599,11 +599,11 @@ export function buildRegistrosUnificados(view: DerivedGanaderiaView): RegistroUn
     const tipo = normalizeTipoMovimiento(m);
     let detalle = '';
     if (tipo === 'Nacimiento') {
-      detalle = `${animal.sexo} · Nacido el ${m.fecha.split('-').reverse().join('/')}`;
+      detalle = `${animal.sexo} — Nacido el ${m.fecha.split('-').reverse().join('/')}`;
     } else if (tipo === 'Compra') {
-      detalle = `${animal.sexo} · Ingreso por compra`;
+      detalle = `${animal.sexo} — Ingreso por compra`;
     } else if (tipo === 'Existente') {
-      detalle = `${animal.sexo} · Ganado existente incorporado`;
+      detalle = `${animal.sexo} — Ganado existente incorporado`;
     } else if (tipo === 'Venta') {
       detalle = m.estadoAnterior ? `${m.estadoAnterior} → Vendido` : 'Vendido';
     } else if (tipo === 'Muerte') {
@@ -628,6 +628,7 @@ export function buildRegistrosUnificados(view: DerivedGanaderiaView): RegistroUn
       sexo: animal.sexo,
       estadoAnimal: animal.estado,
       fecha: m.fecha,
+      timestamp: m.actualizado || '',
       tipo,
       detalle,
       observacion: m.observacion,
@@ -653,6 +654,7 @@ export function buildRegistrosUnificados(view: DerivedGanaderiaView): RegistroUn
       sexo: animal.sexo,
       estadoAnimal: animal.estado,
       fecha: p.fecha,
+      timestamp: p.actualizado || '',
       tipo: 'Pesaje',
       detalle: formatWeight(p.peso),
       observacion: p.observacion,
@@ -679,6 +681,7 @@ export function buildRegistrosUnificados(view: DerivedGanaderiaView): RegistroUn
       sexo: animal.sexo,
       estadoAnimal: animal.estado,
       fecha: o.fecha,
+      timestamp: o.actualizado || '',
       tipo: 'Observación',
       detalle: 'Nota registrada',
       observacion: o.texto,

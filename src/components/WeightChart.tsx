@@ -1,4 +1,4 @@
-// Gráfico SVG compacto de evolución histórica de peso, legible al aire libre, móvil, escritorio e impresión
+// Gráfico SVG compacto de evolución histórica de peso, limpio y legible al aire libre
 
 import React, { useState } from 'react';
 import type { Pesaje } from '../types/domain';
@@ -14,14 +14,14 @@ export const WeightChart: React.FC<WeightChartProps> = ({ pesajesAsc }) => {
 
   if (pesajesAsc.length < 2) {
     return (
-      <div className="py-4 text-xs font-medium text-[#3D4C44] text-center border border-[#C3D1C7] rounded-md bg-[#F4F7F5]">
+      <div className="py-4 text-xs font-medium text-[#64748B] text-center border border-[#E4E7EC] rounded-xl bg-[#F8FAFC]">
         Registre al menos dos pesajes para visualizar la evolución histórica.
       </div>
     );
   }
 
   const width = 560;
-  const height = 192;
+  const height = 188;
   const padLeft = 48;
   const padRight = 20;
   const padTop = 18;
@@ -57,13 +57,13 @@ export const WeightChart: React.FC<WeightChartProps> = ({ pesajesAsc }) => {
   const activePoint = activeIdx !== null ? points[activeIdx] : points[points.length - 1];
 
   return (
-    <div className="border border-[#BDD0C4] rounded-md bg-[#F9FBFA] p-2.5">
-      <div className="flex items-center justify-between gap-2 text-xs mb-2 px-1">
-        <span className="font-bold text-[#194534]">Evolución de peso</span>
+    <div className="border border-[#E4E7EC] rounded-xl bg-[#F8FAFC] p-3">
+      <div className="flex items-center justify-between gap-2 text-xs mb-2 px-0.5">
+        <span className="font-semibold text-[#334155]">Evolución de peso</span>
         {activePoint && (
-          <span className="font-data text-[#111815] font-bold">
-            {formatDateDisplay(activePoint.pesaje.fecha)} ·{' '}
-            <span className="text-[#268344]">{formatWeight(activePoint.pesaje.peso)}</span>
+          <span className="font-data text-[#0F172A] font-bold">
+            {formatDateDisplay(activePoint.pesaje.fecha)}{' '}
+            <span className="text-[#1F7A38] ml-1.5">{formatWeight(activePoint.pesaje.peso)}</span>
           </span>
         )}
       </div>
@@ -74,7 +74,6 @@ export const WeightChart: React.FC<WeightChartProps> = ({ pesajesAsc }) => {
         role="img"
         aria-label="Gráfico de evolución de peso"
       >
-        {/* Líneas horizontales de alto contraste */}
         {yTicks.map((tick) => {
           const y = padTop + innerH - ((tick - minW) / wSpan) * innerH;
           return (
@@ -84,7 +83,7 @@ export const WeightChart: React.FC<WeightChartProps> = ({ pesajesAsc }) => {
                 y1={y}
                 x2={width - padRight}
                 y2={y}
-                stroke="#C9D7CE"
+                stroke="#E2E8F0"
                 strokeWidth="1.2"
                 strokeDasharray={tick === minW ? undefined : '4 3'}
               />
@@ -94,7 +93,7 @@ export const WeightChart: React.FC<WeightChartProps> = ({ pesajesAsc }) => {
                 textAnchor="end"
                 fontSize="11"
                 fontWeight="600"
-                fill="#2B3932"
+                fill="#475569"
                 className="font-data"
               >
                 {tick}
@@ -103,17 +102,15 @@ export const WeightChart: React.FC<WeightChartProps> = ({ pesajesAsc }) => {
           );
         })}
 
-        {/* Línea principal más definida */}
         <polyline
           fill="none"
-          stroke="#194534"
-          strokeWidth="2.8"
+          stroke="#1F7A38"
+          strokeWidth="2.6"
           strokeLinejoin="round"
           strokeLinecap="round"
           points={polyline}
         />
 
-        {/* Puntos interactivos */}
         {points.map((pt, i) => {
           const isSelected = activeIdx === i || (activeIdx === null && i === points.length - 1);
           return (
@@ -128,22 +125,21 @@ export const WeightChart: React.FC<WeightChartProps> = ({ pesajesAsc }) => {
                 cx={pt.x}
                 cy={pt.y}
                 r={isSelected ? '5.5' : '4'}
-                fill={isSelected ? '#268344' : '#FFFFFF'}
-                stroke={isSelected ? '#194534' : '#194534'}
+                fill={isSelected ? '#1F7A38' : '#FFFFFF'}
+                stroke="#1F7A38"
                 strokeWidth="2.4"
               />
             </g>
           );
         })}
 
-        {/* Etiquetas de fecha inicial y final con mayor contraste */}
         <text
           x={padLeft}
           y={height - 6}
           textAnchor="start"
           fontSize="11"
           fontWeight="600"
-          fill="#2B3932"
+          fill="#64748B"
           className="font-data"
         >
           {formatDateDisplay(pesajesAsc[0].fecha)}
@@ -154,7 +150,7 @@ export const WeightChart: React.FC<WeightChartProps> = ({ pesajesAsc }) => {
           textAnchor="end"
           fontSize="11"
           fontWeight="600"
-          fill="#2B3932"
+          fill="#64748B"
           className="font-data"
         >
           {formatDateDisplay(pesajesAsc[pesajesAsc.length - 1].fecha)}

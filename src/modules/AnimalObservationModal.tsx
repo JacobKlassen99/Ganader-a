@@ -1,6 +1,14 @@
 import React, { useState } from 'react';
-import { MessageSquare, X } from 'lucide-react';
-import type { Observacion } from '../types/domain';
+import { MessageSquare } from 'lucide-react';
+import type { GanaderiaId, Observacion } from '../types/domain';
+import {
+  getInputBorderClass,
+  ModalShell,
+  UI_BTN_PRIMARY,
+  UI_BTN_SECONDARY,
+  UI_INPUT_BASE,
+  UI_LABEL,
+} from '../components/ui';
 import { VoiceTextField } from '../components/VoiceTextField';
 import { createObservacionLocally, updateObservacionLocally } from '../hooks/useGanaderiaData';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
@@ -10,7 +18,7 @@ interface AnimalObservationModalProps {
   open: boolean;
   animalId: string;
   caravana: string;
-  ganaderiaId: string;
+  ganaderiaId: GanaderiaId;
   editingObs?: Observacion | null;
   onClose: () => void;
 }
@@ -56,7 +64,7 @@ export const AnimalObservationModal: React.FC<AnimalObservationModalProps> = ({
         });
       } else {
         await createObservacionLocally({
-          ganaderiaId: ganaderiaId as any,
+          ganaderiaId,
           animalId,
           caravana,
           fecha,
@@ -72,80 +80,60 @@ export const AnimalObservationModal: React.FC<AnimalObservationModalProps> = ({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 bg-black/50 flex items-end sm:items-center justify-center p-0 sm:p-4 overscroll-contain"
-      onClick={() => !saving && onClose()}
+    <ModalShell
+      open={open}
+      title={editingObs ? `Editar observación #${caravana}` : `Nueva observación #${caravana}`}
+      icon={MessageSquare}
+      iconTone="red"
+      maxWidthClass="sm:max-w-md"
+      disabledClose={saving}
+      onClose={onClose}
     >
-      <div
-        className="w-full sm:max-w-md bg-white rounded-t-xl sm:rounded-lg border border-[#BDD0C4] max-h-[92dvh] flex flex-col overflow-hidden"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="shrink-0 px-4 py-3 bg-[#E6F1EA] border-b border-[#C3D1C7] flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
-            <MessageSquare className="w-4 h-4 text-[#B91C1C] shrink-0" />
-            <h2 className="text-sm sm:text-base font-bold text-[#194534] truncate">
-              {editingObs ? `Editar observación #${caravana}` : `Nueva observación #${caravana}`}
-            </h2>
+      <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 space-y-4">
+          {error && (
+            <div className="p-3 text-xs font-semibold text-[#C81E1E] bg-[#FEF2F2] border border-[#FECACA] rounded-xl">
+              {error}
+            </div>
+          )}
+
+          <div>
+            <label className={UI_LABEL}>
+              Fecha <span className="text-[#DC2626]">*</span>
+            </label>
+            <input
+              type="date"
+              value={fecha}
+              onChange={(e) => setFecha(e.target.value)}
+              className={`${UI_INPUT_BASE} font-data ${getInputBorderClass({
+                isRequiredEmpty: !fecha,
+              })}`}
+            />
           </div>
+
+          <VoiceTextField
+            label="Observación (tratamientos, vacunas, lesiones...)"
+            required
+            value={texto}
+            onChange={setTexto}
+            rows={3}
+          />
+        </div>
+
+        <div className="shrink-0 px-4 py-3.5 bg-white border-t border-[#EDF0F4] pb-safe flex items-center justify-end gap-2.5">
           <button
             type="button"
             disabled={saving}
             onClick={onClose}
-            className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-md text-[#194534] hover:bg-[#D5E7DC]"
-            aria-label="Cerrar"
+            className={UI_BTN_SECONDARY}
           >
-            <X className="w-4 h-4" />
+            Cancelar
+          </button>
+          <button type="submit" disabled={saving} className={UI_BTN_PRIMARY}>
+            {saving ? 'Guardando...' : 'Guardar observación'}
           </button>
         </div>
-
-        <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
-          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 space-y-3.5">
-            {error && (
-              <div className="p-2.5 text-xs font-medium text-[#B91C1C] bg-[#FEF2F2] border border-[#F2B8B8] rounded-md">
-                {error}
-              </div>
-            )}
-
-            <div>
-              <label className="block text-xs font-bold text-[#1E2B24] mb-1">
-                Fecha <span className="text-[#194534]">*</span>
-              </label>
-              <input
-                type="date"
-                value={fecha}
-                onChange={(e) => setFecha(e.target.value)}
-                className="w-full min-h-[44px] px-3 py-2 text-sm font-data text-[#111815] rounded-md border border-[#9FB3A6] bg-white focus:outline-none focus:border-[#194534] focus:ring-1 focus:ring-[#194534]/20"
-              />
-            </div>
-
-            <VoiceTextField
-              label="Observación (tratamientos, vacunas, lesiones...)"
-              required
-              value={texto}
-              onChange={setTexto}
-              rows={3}
-            />
-          </div>
-
-          <div className="shrink-0 px-4 py-3 bg-[#EEF4F0] border-t border-[#C3D1C7] pb-safe flex items-center justify-end gap-2.5">
-            <button
-              type="button"
-              disabled={saving}
-              onClick={onClose}
-              className="min-h-[44px] px-4 py-2 text-xs font-semibold text-[#1E2B24] bg-white border border-[#8FA598] rounded-md hover:bg-[#E6F1EA]"
-            >
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="min-h-[44px] px-5 py-2 text-xs font-bold text-white bg-[#194534] hover:bg-[#123326] rounded-md disabled:opacity-60"
-            >
-              {saving ? 'Guardando...' : 'Guardar observación'}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+      </form>
+    </ModalShell>
   );
 };
